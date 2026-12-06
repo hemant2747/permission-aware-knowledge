@@ -1,0 +1,6 @@
+# local venv and caches stay out of the image
+.venv
+**/__pycache__
+.pytest_cache
+.env
+data

@@ -1,0 +1,94 @@
+"use client";
+/**
+ * components/AppShell.tsx - the session provider and the top bar around every page.
+ *
+ * Purpose : provide the session (who is signed in) to every page and show the top bar: the K1 mark, the
+ *           navigation (Ask, Documents, Admin for admins, System) and the current user with a sign-out button.
+ *           The layout ALWAYS renders the page ({children}): Next.js 16 validates every route segment for
+ *           instant navigation and a layout that leaves its children out breaks that check. The sign-in gate
+ *           therefore lives inside the pages (components/Protected.tsx), not here.
+ *           The navigation reads the URL (usePathname) to mark the current page; Next.js treats the URL as
+ *           request-time data, so that part sits in <Suspense> (nothing is shown until it is known).
+ * Outcome : <header> top bar + <main>{page}</main>
+ * Used by : app/layout.tsx.
+ * Uses    : lib/session.tsx (SessionProvider, useSession), next/navigation (usePathname, useRouter).
+ */
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense } from "react";
+import { SessionProvider, useSession } from "@/lib/session"; // who is signed in
+
+const NAV = [
+  { href: "/", label: "Ask", admin: false }, // questions and cited answers
+  { href: "/documents", label: "Documents", admin: false }, // what the user can read
+  { href: "/admin", label: "Admin", admin: true }, // index, audit, evaluation (admins only)
+  { href: "/system", label: "System", admin: false }, // service status
+];
+
+/** The K1 mark: a page of text with a highlighted seal - the cited source. */
+function Mark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 26 26" aria-hidden="true">
+      <rect x="3" y="2" width="15" height="20" rx="1" fill="var(--sheet)" stroke="currentColor" strokeWidth="2" />
+      <path d="M6.5 7h8M6.5 11h8M6.5 15h5" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="19" cy="19" r="5" fill="var(--highlight)" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+/** Navigation links and the signed-in user (only when someone is signed in). */
+function Nav() {
+  const { user, signOut } = useSession(); // current user
+  const pathname = usePathname(); // current route (request-time data)
+  const router = useRouter(); // navigation
+  if (!user) return null; // sign-in page: brand only
+
+  return (
+    <>
+      <nav className="nav" aria-label="Main">
+        {NAV.filter((n) => !n.admin || user.is_admin).map((n) => {
+          const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href); // current section
+          return (
+            <Link key={n.href} href={n.href} className="nav-link" aria-current={active ? "page" : undefined}>
+              {n.label}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="whoami">
+        <span>
+          <span className="whoami-name">{user.name || user.id}</span> {user.title}
+        </span>
+        <button
+          type="button"
+          className="button-quiet"
+          onClick={() => {
+            signOut(); // forget the token
+            router.replace("/login"); // back to the sign-in page
+          }}
+        >
+          Sign out
+        </button>
+      </div>
+    </>
+  );
+}
+
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <SessionProvider>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <Link className="brand" href="/">
+            <Mark />
+            K1 knowledge desk
+          </Link>
+          <Suspense fallback={null}>
+            <Nav />
+          </Suspense>
+        </div>
+      </header>
+      <main>{children}</main>
+    </SessionProvider>
+  );
+}

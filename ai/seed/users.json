@@ -1,0 +1,95 @@
+{
+  "alice": {
+    "name": "Alice Novak",
+    "tenant": "acme",
+    "groups": [
+      "all-staff",
+      "eng",
+      "oncall"
+    ],
+    "clearance": 2,
+    "title": "Senior Engineer",
+    "roles": []
+  },
+  "bob": {
+    "name": "Bob Ferreira",
+    "tenant": "acme",
+    "groups": [
+      "all-staff",
+      "finance"
+    ],
+    "clearance": 2,
+    "title": "Financial Analyst",
+    "roles": []
+  },
+  "carol": {
+    "name": "Carol Mensah",
+    "tenant": "acme",
+    "groups": [
+      "all-staff",
+      "finance",
+      "finance-leadership",
+      "exec"
+    ],
+    "clearance": 3,
+    "title": "CFO",
+    "roles": []
+  },
+  "dave": {
+    "name": "Dave Okafor",
+    "tenant": "acme",
+    "groups": [
+      "all-staff",
+      "hr",
+      "hr-confidential"
+    ],
+    "clearance": 3,
+    "title": "HR Business Partner",
+    "roles": []
+  },
+  "erin": {
+    "name": "Erin Walsh",
+    "tenant": "acme",
+    "groups": [
+      "all-staff"
+    ],
+    "clearance": 1,
+    "title": "Intern",
+    "roles": []
+  },
+  "frank": {
+    "name": "Frank Iyer",
+    "tenant": "acme",
+    "groups": [
+      "all-staff",
+      "security",
+      "eng"
+    ],
+    "clearance": 2,
+    "title": "Security Engineer",
+    "roles": [
+      "Admin"
+    ]
+  },
+  "gina": {
+    "name": "Gina Rossi",
+    "tenant": "acme",
+    "groups": [
+      "all-staff",
+      "legal"
+    ],
+    "clearance": 3,
+    "title": "Counsel",
+    "roles": []
+  },
+  "zed": {
+    "name": "Zed Park",
+    "tenant": "globex",
+    "groups": [
+      "all-staff"
+    ],
+    "clearance": 1,
+    "title": "Globex Employee",
+    "roles": []
+  }
+}

@@ -1,0 +1,73 @@
+# =============================================================================
+# docker-compose.yml - optional containers: MongoDB, Ollama, and the three K1 services
+#
+# Purpose : nothing here is needed for local development (start-all.sh runs the services directly).
+#           Use it for MongoDB vector search, Ollama in a container, or the whole stack in containers.
+# Outcome :
+#   docker compose up -d mongo               MongoDB with $vectorSearch on localhost:27017
+#   docker compose --profile ollama up -d    also Ollama in a container (or use Ollama installed on Windows)
+#   docker compose --profile app up -d --build
+#                                            agent (8110, internal only), backend (8010) and frontend (3010);
+#                                            open http://localhost:3010
+# Used by : Makefile / tasks.ps1 (mongo-up, mongo-down, docker-up, docker-down), README.
+# Notes   : the services read the same .env as a local run; compose overrides the addresses that differ
+#           inside the compose network (service names instead of 127.0.0.1). The agent service publishes
+#           no port: only the backend can reach it, as in the local setup.
+#           MongoDB is published on 27017 like in the A6 repo: if A6's mongo container already runs, use that one
+#           (K1 keeps its data in its own database, MONGO_DB=k1) instead of starting a second one.
+# =============================================================================
+name: k1-knowledge                         # compose project name: containers and volumes never mix with A6's
+services:
+  mongo:
+    # mongod + mongot (the search process) in one container: supports $vectorSearch locally
+    image: mongodb/mongodb-atlas-local:latest
+    ports: ["27017:27017"]                 # MONGO_URI=mongodb://localhost:27017/?directConnection=true
+    volumes:
+      - mongo-db:/data/db                  # documents (vectors, graph, audit, checkpoints)
+      - mongo-config:/data/configdb        # replica-set configuration
+      - mongo-mongot:/data/mongot          # search indexes - keep it, or the vector index is lost on restart
+    healthcheck:                           # "healthy" once mongod answers ping
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 10s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]                   # only started with --profile ollama
+    ports: ["11434:11434"]                 # OLLAMA_BASE_URL=http://localhost:11434
+    volumes: [ollama:/root/.ollama]        # downloaded models survive container restarts
+
+  agent:
+    build: ./ai                            # ai/Dockerfile
+    profiles: ["app"]                      # only with --profile app
+    env_file: [.env]                       # same configuration as running locally
+    environment:
+      AGENT_HOST: 0.0.0.0                  # listen inside the compose network
+      MONGO_URI: mongodb://mongo:27017/?directConnection=true      # inside the network, the host is "mongo"
+      OLLAMA_BASE_URL: http://host.docker.internal:11434           # Ollama installed on the Windows/macOS host
+    extra_hosts: ["host.docker.internal:host-gateway"]             # same name on Linux hosts
+    expose: ["8110"]                       # reachable by the backend only - no published port
+
+  backend:
+    build: ./backend                       # backend/Dockerfile
+    profiles: ["app"]
+    env_file: [.env]
+    environment:
+      BACKEND_HOST: 0.0.0.0                # listen inside the network
+      AGENT_URL: http://agent:8110         # the agent service by its compose name
+    ports: ["8010:8010"]                   # API docs at http://localhost:8010/docs
+    depends_on: [agent]
+
+  frontend:
+    build: ./frontend                      # frontend/Dockerfile (standalone Next.js server)
+    profiles: ["app"]
+    environment:
+      BACKEND_URL: http://backend:8010     # where the /api proxy forwards
+    ports: ["3010:3010"]                   # open http://localhost:3010
+    depends_on: [backend]
+
+volumes:                                   # named volumes managed by Docker
+  mongo-db:
+  mongo-config:
+  mongo-mongot:
+  ollama:

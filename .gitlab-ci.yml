@@ -1,0 +1,56 @@
+# =============================================================================
+# GitLab CI - same jobs as .github/workflows/ci.yml
+# Purpose : test each service on its own (ai, backend, frontend), then the whole stack end to end (e2e).
+# Outcome : a failing test, a safety gate (ACL leak, injection, PII), a retrieval / citation gate, a broken
+#           frontend build or a failing smoke test fails the pipeline; k1_report.json and the three service logs
+#           are kept as artifacts.
+# =============================================================================
+stages: [test, e2e]
+
+ai:
+  stage: test
+  image: python:3.12-slim                          # clean Python image, no services needed (offline mode)
+  script:
+    - cd ai
+    - pip install -e ".[all]"                      # all provider extras
+    - pytest -q                                    # offline test suite
+    - python -m k1.evaluate --no-gate > k1_report.json   # evaluation report
+    - >
+      python -c "import json; r=json.load(open('k1_report.json'));
+      assert r['acl_leak']['leaks'] == 0, 'ACL leak';
+      assert r['injection_all_defenses_on']['payloads_succeeded'] == 0, 'injection';
+      assert r['pii_redaction']['redaction_recall'] == 1.0, 'PII';
+      assert r['qa']['recall_at_k'] == 1.0, 'retrieval';
+      assert r['qa']['citation_support_rate'] == 1.0, 'citations'"
+  artifacts: {when: always, paths: [ai/k1_report.json]}   # keep the report even when a gate fails
+
+backend:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - cd backend
+    - pip install -e ".[dev]"                      # FastAPI, httpx, PyJWT, pytest
+    - pytest -q                                    # fake agent in-process
+    - python -m pytest -q ../tools/tests           # the log runner start-all uses (tools/run_logged.py)
+
+frontend:
+  stage: test
+  image: node:22-slim
+  variables: {NEXT_TELEMETRY_DISABLED: "1"}
+  script:
+    - cd frontend
+    - npm ci                                       # exact versions from package-lock.json
+    - npm run lint                                 # ESLint
+    - npm run typecheck                            # next typegen (PageProps, RouteContext) + tsc --noEmit
+    - npm run build                                # production build
+
+e2e:
+  stage: e2e
+  image: nikolaik/python-nodejs:python3.12-nodejs22   # Python and Node.js in one image
+  script:
+    - ./start-all.sh                               # offline .env + token, installs, starts all three
+    - python e2e/smoke.py                          # the browser path, end to end
+    - python e2e/recreate.py --yes                 # generated folders deleted while running come back
+  after_script:
+    - ./stop-all.sh
+  artifacts: {when: always, paths: ["logs/*.log"]}

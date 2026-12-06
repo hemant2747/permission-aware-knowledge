@@ -1,0 +1,46 @@
+# =============================================================================
+# backend/pyproject.toml - package definition, dependencies and tool settings of the backend
+#
+# Purpose : tells pip how to install the backend (cd backend; pip install -e ".[dev]"). The backend is
+#           a thin, fast API gateway, so it needs no AI libraries - only FastAPI, httpx and PyJWT.
+# Outcome : an editable install of the package "app" into backend/.venv, plus pytest/ruff settings.
+# Used by : pip, pytest, ruff, start-all.sh / start-all.ps1 (first-run install), backend/Dockerfile, CI.
+# =============================================================================
+
+[build-system]
+requires = ["setuptools>=69"]                 # build backend needed to install the project
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "k1-backend"                           # distribution name: the API gateway of the K1 repo
+version = "0.1.0"
+description = "K1 backend: authentication, permission scope, rate limits and the gateway to the K1 agent service"
+requires-python = ">=3.10"                    # same floor as the agent service
+dependencies = [
+  "fastapi>=0.115",                           # HTTP API
+  "uvicorn[standard]>=0.30",                  # ASGI server
+  "httpx>=0.27",                              # async client for the agent service (and TestClient)
+  "pydantic>=2.7",                            # request bodies
+  "pydantic-settings>=2.3",                   # reads the shared .env into app/config.py
+  "pyjwt[crypto]>=2.8",                       # dev tokens and Entra ID token validation
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]              # tests and lint
+
+[tool.setuptools.packages.find]
+include = ["app*"]                            # the only Python package of the backend
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]                         # where pytest looks for tests
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 130                             # same style as the agent service
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]                      # pycodestyle errors, pyflakes, import order (stable across ruff versions)
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "conftest"]       # tests import the fake agent from conftest.py

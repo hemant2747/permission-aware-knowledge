@@ -1,0 +1,61 @@
+# =============================================================================
+# ai/pyproject.toml - package definition, dependencies and tool settings of the AI agent service
+#
+# Purpose : tells pip how to install the agent service (cd ai; pip install -e ".[all]") and which
+#           optional extras pull in each LLM / vector-store provider.
+# Outcome : an editable install of the packages core, k1, agent_api and scripts into ai/.venv,
+#           plus pytest and ruff configuration.
+# Used by : pip, pytest, ruff, start-all.sh / start-all.ps1 (first-run install), ai/Dockerfile, CI.
+# =============================================================================
+
+[build-system]
+requires = ["setuptools>=69"]                 # build backend needed to install the project
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "k1-ai"                                # distribution name: the AI agent service of the K1 repo
+version = "0.1.0"
+description = "K1 agent service: permission-aware knowledge assistant (LangGraph) with switchable LLM and vector store"
+readme = "README.md"                          # ai/README.md (the service overview)
+requires-python = ">=3.10"                    # tested on 3.10, 3.12 and 3.13
+dependencies = [                              # always installed (enough for the fully offline mode)
+  "langgraph>=1.0,<2",                        # agent graphs: StateGraph, Send (fan-out), checkpointers
+  "langchain-core>=1.0,<2",                   # chat-model / embeddings interfaces, prompts, LCEL, retrievers
+  "fastapi>=0.115",                           # HTTP API of the agent service (agent_api/)
+  "uvicorn[standard]>=0.30",                  # ASGI server that runs the API
+  "httpx>=0.27",                              # HTTP client (FastAPI TestClient in tests)
+  "pydantic>=2.7",                            # data models (User, Route, API bodies, graph extractions)
+  "pydantic-settings>=2.3",                   # reads .env into core/config.py Settings
+  "numpy>=1.26",                              # vector maths (JSON store search, BM25, MMR, hash embeddings)
+  "networkx>=3.3",                            # GraphRAG knowledge graph + Louvain communities
+  "pyyaml>=6",                                # front matter of data/corpus/*.md
+]
+
+[project.optional-dependencies]               # install with pip install -e ".[ollama,mongo]" etc.
+ollama = ["langchain-ollama>=0.3"]            # LLM_PROVIDER=ollama / EMBEDDING_PROVIDER=ollama
+openai = ["langchain-openai>=0.3", "azure-identity>=1.17"]   # openai, azure_openai, openai_compatible (+ Entra auth)
+anthropic = ["langchain-anthropic>=0.3"]      # LLM_PROVIDER=anthropic
+mongo = ["pymongo>=4.7", "langgraph-checkpoint-mongodb>=0.1"]  # VECTOR_BACKEND=mongo, AUDIT_BACKEND=mongo, CHECKPOINTER=mongo
+sqlite = ["langgraph-checkpoint-sqlite>=2.0"] # CHECKPOINTER=sqlite (final state of every question kept on disk)
+# EMBEDDING_PROVIDER=sentence_transformers, RERANKER=cross_encoder, CITATION_VALIDATOR=nli, INJECTION_DETECTOR=hf
+hf = ["sentence-transformers>=3.0", "transformers>=4.40"]
+otel = ["opentelemetry-sdk>=1.25", "opentelemetry-exporter-otlp>=1.25"]  # OTEL_ENDPOINT tracing
+dev = ["pytest>=8", "mongomock>=4.1", "ruff>=0.5", "langgraph-checkpoint-sqlite>=2.0"]  # tests and lint
+all = ["k1-ai[ollama,openai,anthropic,mongo,sqlite,dev]"]  # everything except hf/otel
+
+[tool.setuptools.packages.find]
+include = ["core*", "k1*", "agent_api*", "scripts*"]     # the Python packages of the agent service
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]                         # where pytest looks for tests
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 130                             # long lines are allowed for readable inline comments
+target-version = "py310"                      # lowest supported Python version
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]                      # pycodestyle errors, pyflakes, import order (stable across ruff versions)
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/make_corpus.py" = ["E501"]           # the sample documents are prose: one paragraph per line, as written

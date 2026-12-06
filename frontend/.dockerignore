@@ -1,0 +1,5 @@
+# keep the build context small and never copy local builds or secrets into the image
+node_modules
+.next
+.env*
+npm-debug.log*

@@ -1,0 +1,46 @@
+# =============================================================================
+# .gitignore - files git must never commit (one file for all three services)
+# =============================================================================
+
+# local configuration and secrets (.env holds API keys and the service token) - but keep the example
+.env
+.env.*
+!.env.example
+ai/.env
+backend/.env
+
+# ---- generated folders: safe to delete at any time, also while the stack runs - they come back by themselves
+# logs/          one appended log per service; tools/run_logged.py recreates it with the next line (docs/LOGS.md)
+# ai/data/       recreated from ai/seed/ (knowledge markdown) + vectors rebuilt (ai/core/bootstrap.py, agent_api/datawatch.py)
+# backend/data/  recreated from backend/seed/ (test users) (backend/app/bootstrap.py, app/datawatch.py)
+# .run/          pid files of the running services (start-all.* / stop-all.*); if lost, stop-all finds them by port
+logs/
+ai/data/
+backend/data/
+.run/
+
+# ---- python build and cache artefacts (ai/.venv, backend/.venv)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# ---- frontend (Next.js)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+frontend/coverage/
+npm-debug.log*
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

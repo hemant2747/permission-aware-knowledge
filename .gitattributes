@@ -1,0 +1,13 @@
+# Normalise line endings: store and check out text files with LF on every OS
+# (Python, PowerShell, YAML and JSON all read LF fine on Windows).
+* text=auto eol=lf
+# the vector JSON files are text too: keep them diff-able
+*.json text eol=lf
+
+# shell scripts must keep LF even on Windows checkouts, or bash fails with "$'\r': command not found"
+*.sh text eol=lf
+# (PowerShell scripts stay LF: Windows PowerShell 5.1 and PowerShell 7 both read LF)
+# binary assets
+*.png binary
+*.ico binary
+*.woff2 binary

@@ -20,9 +20,8 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # repository root
-LOG_DIR="$ROOT/logs"                                    # one log per service
 RUN_DIR="$ROOT/.run"                                    # pid files written by start-all.sh
-OLD_PID_DIR="$LOG_DIR/.pids"                            # where older versions kept them
+OLD_PID_DIR="$ROOT/logs/.pids"                          # where older versions kept them
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WINDOWS=1 ;; *) WINDOWS=0 ;; esac
 
 SERVICES=("$@")
@@ -39,6 +38,14 @@ env_val() {   # env_val <NAME>: the shell's value, else the last NAME=... line o
   printf '%s' "$v"
 }
 
+log_dir() {   # the log folder: LOG_DIR from the shell or .env (relative = relative to this repository), default logs
+  local d; d="$(env_val LOG_DIR)"; d="${d:-logs}"
+  d="${d//\\//}"                                        # E:\x\logs -> E:/x/logs
+  case "$d" in /*|[A-Za-z]:/*) ;; *) d="$ROOT/$d" ;; esac  # absolute stays, relative is anchored at the repository
+  if [ "$WINDOWS" = 1 ] && command -v cygpath >/dev/null 2>&1; then d="$(cygpath -u "$d")"; fi   # E:/x -> /e/x
+  printf '%s' "$d"
+}
+
 port_of() {   # port_of <service>: the port it listens on
   local p
   case "$1" in
@@ -49,8 +56,9 @@ port_of() {   # port_of <service>: the port it listens on
 }
 
 stopped_line() {   # stopped_line <service> <how>: the "stopped" marker in the service's log
-  mkdir -p "$LOG_DIR"                                    # logs/ may have been deleted: recreate it
-  printf '===== %s %s stopped (stop-all.sh%s) =====\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" >> "$LOG_DIR/$1.log"
+  local dir; dir="$(log_dir)"                            # where the service logged
+  mkdir -p "$dir"                                        # logs/ may have been deleted: recreate it
+  printf '===== %s %s stopped (stop-all.sh%s) =====\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" >> "$dir/$1.log"
 }
 
 kill_tree() {   # kill_tree <pid>: TERM the process, its group and its descendants; KILL what is left after 10 s

@@ -31,28 +31,15 @@ Used by
 from __future__ import annotations  # postponed annotations
 
 import argparse  # --yes, --url, --timeout
-import os  # environment variables win over .env
 import shutil  # delete the folders
 import sys  # exit code
 import time  # waiting
 import uuid  # request id
 from pathlib import Path  # paths
 
-from smoke import FAILED, call, check  # same HTTP helper and check printer as the smoke test (e2e/ is on sys.path)
+from smoke import FAILED, call, check, log_dir, setting  # same helpers as the smoke test (e2e/ is on sys.path)
 
 ROOT = Path(__file__).resolve().parent.parent  # repository root
-
-
-def setting(name: str, default: str) -> str:
-    """A setting the way the services read it: environment variable first, then the root .env, then the default."""
-    if os.environ.get(name):  # the shell wins
-        return os.environ[name]  # e.g. VECTOR_DIR exported by start-all for this run
-    env = ROOT / ".env"  # shared configuration
-    if env.exists():  # created by start-all on the first run
-        for line in env.read_text(encoding="utf-8").splitlines():  # KEY=value lines
-            if line.startswith(f"{name}="):  # the setting we want
-                return line.split("=", 1)[1].strip() or default  # empty -> default
-    return default  # not configured
 
 
 def expected_files() -> list[Path]:
@@ -65,7 +52,7 @@ def expected_files() -> list[Path]:
     if setting("GRAPHRAG", "true").lower() in ("1", "true", "yes", "on"):  # the graph is part of the index
         files.append(ai / "data" / "graph" / "kb.json")  # rebuilt knowledge graph
     files.append(backend / "data" / "users.json")  # test users
-    files += [ROOT / "logs" / f"{s}.log" for s in ("agent", "backend", "frontend")]  # one log per service
+    files += [log_dir() / f"{s}.log" for s in ("agent", "backend", "frontend")]  # one log per service
     return files  # absolute paths
 
 
@@ -88,7 +75,7 @@ def main() -> int:  # entry point; returns the exit code
         return 1  # start it first
     carol, erin = tok["access_token"], tok2["access_token"]  # still valid after the delete (signed, not stored)
 
-    for folder in (ROOT / "logs", ROOT / "ai" / "data", ROOT / "backend" / "data"):  # 2. delete
+    for folder in (log_dir(), ROOT / "ai" / "data", ROOT / "backend" / "data"):  # 2. delete
         shutil.rmtree(folder, ignore_errors=True)  # Windows: files in use stay, the rest goes
     check("logs/, ai/data/ and backend/data/ deleted", not (ROOT / "backend" / "data").exists())  # it happened
 
@@ -106,7 +93,7 @@ def main() -> int:  # entry point; returns the exit code
     st, b = call(base, "POST", "/k1/ask", erin, q)  # the intern: the rebuilt index keeps the ACL metadata
     check("permissions still apply to the rebuilt index", st == 200 and b.get("refused") is True, f"status {st}")
     time.sleep(1)  # let the last lines reach the files
-    logs = ROOT / "logs"  # recreated folder
+    logs = log_dir()  # recreated folder (LOG_DIR)
     found = [n for n in ("frontend", "backend", "agent")  # services whose recreated log has the id
              if (logs / f"{n}.log").exists() and rid in (logs / f"{n}.log").read_text(encoding="utf-8", errors="replace")]
     check("new lines are written to the recreated logs", len(found) == 3, f"rid={rid} in {found}")  # logging goes on

@@ -32,7 +32,10 @@
 # Needs    : Python 3.10+, Node.js 20.9+, and Ollama when .env selects it (LLM_PROVIDER / EMBEDDING_PROVIDER).
 # Settings : .env at the repo root (FRONTEND_PORT, BACKEND_PORT, AGENT_PORT, ... see .env.example).
 #            Variables already set in your shell win over .env (same rule as the Python services).
-# Files    : logs/*.log (appended), .run/*.pid (process ids for stop-all.sh), ai/.venv, backend/.venv,
+# Logs dir : LOG_DIR in .env or the shell (default logs = <repo>/logs; a relative path is relative to this repository,
+#            an absolute one such as E:/DEC-PROJECT-2026/logs puts the three logs outside it). The launcher
+#            E:\DEC-PROJECT-2026\start-k1.sh sets it that way.
+# Files    : <LOG_DIR>/*.log (appended), .run/*.pid (process ids for stop-all.sh), ai/.venv, backend/.venv,
 #            frontend/node_modules.
 # Generated: logs/, ai/data/ and backend/data/ can be deleted at any time, also while the stack runs:
 #            logs/         each service runs through tools/run_logged.py, which recreates logs/ and its file with the
@@ -45,12 +48,14 @@ set -uo pipefail   # unset variables are errors; a failing command in a pipe fai
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # repository root (folder of this script)
 cd "$ROOT" || exit 1
-LOG_DIR="$ROOT/logs"                                    # one log file per service
+# LOG_DIR (one log file per service) is NOT assigned here: it comes from the shell or .env and is resolved to an
+# absolute folder by resolve_log_dir() right after .env is loaded (default: <repo>/logs)
+LOGS="logs"                                             # the log folder as shown in messages (set by resolve_log_dir)
 RUN_DIR="$ROOT/.run"                                    # pid files read by stop-all.sh - outside logs/, so deleting
                                                         # logs/ while the stack runs never loses track of a service
-OLD_PID_DIR="$LOG_DIR/.pids"                            # where older versions of these scripts kept the pid files
+OLD_PID_DIR="$ROOT/logs/.pids"                          # where older versions of these scripts kept the pid files
 RUNNER="$ROOT/tools/run_logged.py"                      # appends a service's output; recreates logs/ if deleted
-mkdir -p "$LOG_DIR" "$RUN_DIR"                          # (re)created on every start
+mkdir -p "$RUN_DIR"                                     # (re)created on every start
 logf() { mkdir -p "$LOG_DIR"; printf '%s' "$LOG_DIR/$1.log"; }   # a service's log path; recreates logs/ first
 
 # ----------------------------------------------------------------------------- output helpers
@@ -115,6 +120,16 @@ load_env() {   # export KEY=VALUE lines of .env, unless already set in the shell
   done < .env
 }
 
+resolve_log_dir() {   # LOG_DIR from the shell or .env -> absolute folder (relative = relative to this repository)
+  local d="${LOG_DIR:-logs}"                              # default: <repo>/logs
+  d="${d//\\//}"                                        # E:\x\logs -> E:/x/logs (Windows style from .env)
+  case "$d" in /*|[A-Za-z]:/*) ;; *) d="$ROOT/$d" ;; esac  # absolute stays, relative is anchored at the repository
+  if [ "$WINDOWS" = 1 ] && command -v cygpath >/dev/null 2>&1; then d="$(cygpath -u "$d")"; fi   # E:/x -> /e/x
+  mkdir -p "$d" || die "cannot create the log folder $d (LOG_DIR)"
+  LOG_DIR="$(cd "$d" && pwd)"; export LOG_DIR             # absolute; exported so tools see the same folder
+  LOGS="${LOG_DIR#"$ROOT"/}"                              # "logs" inside the repository, the full path elsewhere
+}
+
 # ----------------------------------------------------------------------------- process helpers
 pid_alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }          # is this pid running?
 read_pid() {   # stored pid of a service: .run/, or logs/.pids/ when an older start-all started it
@@ -176,13 +191,13 @@ wait_healthy() {   # wait_healthy <name> <url> <seconds>: until the URL answers,
   for (( i = 0; i < secs; i++ )); do
     if http_ok "$url"; then ok "$(printf '%-9s' "$name") is up   $url"; return 0; fi
     if ! pid_alive "$pid"; then
-      warn "$name stopped while starting - last lines of logs/$name.log:"
+      warn "$name stopped while starting - last lines of $LOGS/$name.log:"
       tail -n 25 "$LOG_DIR/$name.log" 2>/dev/null | sed 's/^/      /'
       return 1
     fi
     sleep 1
   done
-  warn "$name did not answer $url within ${secs}s - see logs/$name.log"
+  warn "$name did not answer $url within ${secs}s - see $LOGS/$name.log"
   return 1
 }
 
@@ -196,8 +211,8 @@ show_status() {
       backend) port="${BACKEND_PORT:-8010}"; url="http://${BACKEND_HOST:-127.0.0.1}:$port/health" ;;
       frontend) port="${FRONTEND_PORT:-3010}"; url="http://${FRONTEND_HOST:-127.0.0.1}:$port/login" ;;
     esac
-    if pid_alive "$pid" && http_ok "$url"; then ok "$(printf '%-9s' "$s") running  pid $pid  port $port  log logs/$s.log"
-    elif pid_alive "$pid"; then warn "$(printf '%-9s' "$s") starting or unhealthy  pid $pid  (logs/$s.log)"
+    if pid_alive "$pid" && http_ok "$url"; then ok "$(printf '%-9s' "$s") running  pid $pid  port $port  log $LOGS/$s.log"
+    elif pid_alive "$pid"; then warn "$(printf '%-9s' "$s") starting or unhealthy  pid $pid  ($LOGS/$s.log)"
     else say "  --  $(printf '%-9s' "$s") stopped"; fi
   done
 }
@@ -205,10 +220,11 @@ show_status() {
 # ============================================================================= main
 ensure_env
 load_env
+resolve_log_dir
 
 if [ "$STATUS" = 1 ]; then show_status; exit 0; fi
 
-say "${B}K1 - starting: ${ONLY[*]}${N}   (logs in logs/, stop with ./stop-all.sh)"
+say "${B}K1 - starting: ${ONLY[*]}${N}   (logs in $LOGS/, stop with ./stop-all.sh)"
 
 # ---- Python 3.10+ (used to create the virtual environments)
 SYS_PY=""
@@ -237,10 +253,10 @@ setup_python() {   # setup_python <service dir> <extras>
   fi
   if [ "$INSTALL" = 1 ] && [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
     local name; name="$( [ "$dir" = ai ] && echo agent || echo "$dir")"
-    say "  ..  installing $dir dependencies (first run takes a few minutes; output in logs/$name.log)"
+    say "  ..  installing $dir dependencies (first run takes a few minutes; output in $LOGS/$name.log)"
     printf '\n===== %s installing %s[%s] =====\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$dir" "$extras" >> "$(logf "$name")"
     { "$py" -m pip install --upgrade pip && "$py" -m pip install -e "${dir}[${extras}]"; } >> "$(logf "$name")" 2>&1 \
-      || die "pip install failed for $dir - see logs/$name.log"
+      || die "pip install failed for $dir - see $LOGS/$name.log"
     echo "$want" > "$stamp"
     ok "$dir dependencies installed"
   fi
@@ -257,9 +273,9 @@ wants backend && setup_python backend "dev"
 if wants frontend && [ "$INSTALL" = 1 ]; then
   stamp="frontend/node_modules/.k1-installed"; want="$(cksum < frontend/package-lock.json | cut -d' ' -f1)"
   if [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
-    say "  ..  installing frontend dependencies (npm ci; output in logs/frontend.log)"
+    say "  ..  installing frontend dependencies (npm ci; output in $LOGS/frontend.log)"
     printf '\n===== %s npm ci =====\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$(logf frontend)"
-    ( cd frontend && npm ci --no-audit --no-fund ) >> "$(logf frontend)" 2>&1 || die "npm ci failed - see logs/frontend.log"
+    ( cd frontend && npm ci --no-audit --no-fund ) >> "$(logf frontend)" 2>&1 || die "npm ci failed - see $LOGS/frontend.log"
     echo "$want" > "$stamp"
     ok "frontend dependencies installed"
   fi
@@ -292,9 +308,9 @@ if wants agent; then
   else
     port_busy "${AGENT_HOST:-127.0.0.1}" "${AGENT_PORT:-8110}" && die "$(busy_msg "${AGENT_PORT:-8110}" "AGENT_PORT (and AGENT_URL)")"
     rotate agent; banner agent
-    say "  ..  index: checking vectors + knowledge graph for ${EMBEDDING_PROVIDER:-hash}:${EMBEDDING_MODEL:-} (logs/agent.log)"
+    say "  ..  index: checking vectors + knowledge graph for ${EMBEDDING_PROVIDER:-hash}:${EMBEDDING_MODEL:-} ($LOGS/agent.log)"
     ( cd ai && "$(venv_py .)" -m scripts.ingest_knowledge --if-needed ) >> "$(logf agent)" 2>&1 \
-      || die "building the index (vectors + knowledge graph) failed - see the end of logs/agent.log"
+      || die "building the index (vectors + knowledge graph) failed - see the end of $LOGS/agent.log"
     start_bg agent ai "$(venv_py .)" -m agent_api
     wait_healthy agent "http://${AGENT_HOST:-127.0.0.1}:${AGENT_PORT:-8110}/health" 60 || die "agent service did not start"
   fi
@@ -319,10 +335,10 @@ if wants frontend; then
     rotate frontend; banner frontend
     export BACKEND_URL="${BACKEND_URL:-http://127.0.0.1:${BACKEND_PORT:-8010}}"   # read by the /api proxy
     export NEXT_TELEMETRY_DISABLED=1                                              # no usage pings to Vercel
-    export NO_COLOR=1                                                             # plain text in logs/frontend.log
+    export NO_COLOR=1                                                             # plain text in the frontend log
     if [ "$PROD" = 1 ]; then
-      say "  ..  building the frontend (next build; output in logs/frontend.log)"
-      ( cd frontend && npm run build ) >> "$(logf frontend)" 2>&1 || die "next build failed - see logs/frontend.log"
+      say "  ..  building the frontend (next build; output in $LOGS/frontend.log)"
+      ( cd frontend && npm run build ) >> "$(logf frontend)" 2>&1 || die "next build failed - see $LOGS/frontend.log"
       start_bg frontend frontend npm run start -- --hostname "${FRONTEND_HOST:-127.0.0.1}" --port "${FRONTEND_PORT:-3010}"
     else
       start_bg frontend frontend npm run dev -- --hostname "${FRONTEND_HOST:-127.0.0.1}" --port "${FRONTEND_PORT:-3010}"
@@ -334,7 +350,7 @@ fi
 
 say ""
 say "${B}K1 is running.${N}  Open http://${FRONTEND_HOST:-127.0.0.1}:${FRONTEND_PORT:-3010}  (sign in as carol, then as erin, and ask the same question; frank is the admin)"
-say "  logs:   tail -F logs/agent.log logs/backend.log logs/frontend.log"
+say "  logs:   tail -F $LOGS/agent.log $LOGS/backend.log $LOGS/frontend.log"
 say "  status: ./start-all.sh --status      stop: ./stop-all.sh"
 
 if [ "$FOLLOW" = 1 ]; then   # follow the logs; Ctrl+C stops everything that was started

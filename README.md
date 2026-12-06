@@ -187,8 +187,11 @@ stay hard.
 
 ## Logs
 
-Each service appends to its own file in `logs/` ([docs/LOGS.md](docs/LOGS.md)). The same request id travels through
-all three, so one question can be followed end to end:
+Each service appends to its own file in `logs/` ([docs/LOGS.md](docs/LOGS.md)) - or in the folder `LOG_DIR` names
+(in `.env` or the shell; relative to this repository, or absolute). The launcher one level up,
+`E:\DEC-PROJECT-2026\start-k1.sh` / `start-k1.ps1` with its own `.env`, starts K1 with the logs in
+`E:\DEC-PROJECT-2026\logs\` (`stop-k1.sh` / `stop-k1.ps1` stops it). The same request id travels through all three,
+so one question can be followed end to end:
 
 ```text
 $ grep rid=7f3a9c01d2e4 logs/*.log

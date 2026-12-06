@@ -21,9 +21,8 @@ param(
   [switch]$ByPortOnly   # skip the pid files: find the services by their port
 )
 $Root = $PSScriptRoot                                             # repository root
-$LogDir = Join-Path $Root "logs"                                  # one log per service
 $RunDir = Join-Path $Root ".run"                                  # pid files written by start-all
-$OldPidDir = Join-Path $LogDir ".pids"                            # where older versions kept them
+$OldPidDir = Join-Path $Root "logs\.pids"                         # where older versions kept them
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 if (-not $Services -or $Services.Count -eq 0) { $Services = @("frontend", "backend", "agent") }
 
@@ -35,6 +34,10 @@ function Env-Value($name, $default) {   # the shell's value, else the last NAME=
   }
   if ([string]::IsNullOrEmpty($v)) { return $default } else { return $v }
 }
+# the log folder: LOG_DIR from the shell or .env (relative = relative to this repository), default logs
+$logSetting = (Env-Value "LOG_DIR" "logs").Replace("/", "\")
+if (-not [System.IO.Path]::IsPathRooted($logSetting)) { $logSetting = Join-Path $Root $logSetting }
+$LogDir = [System.IO.Path]::GetFullPath($logSetting)                       # where start-all.ps1 wrote the logs
 function Port-Of($s) {   # the port a service listens on
   switch ($s) { "agent" { Env-Value "AGENT_PORT" "8110" } "backend" { Env-Value "BACKEND_PORT" "8010" } "frontend" { Env-Value "FRONTEND_PORT" "3010" } }
 }

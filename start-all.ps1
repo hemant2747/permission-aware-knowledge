@@ -46,12 +46,12 @@ param(
 $ErrorActionPreference = "Continue"
 Set-Location $PSScriptRoot                                     # repository root
 $Root = $PSScriptRoot
-$LogDir = Join-Path $Root "logs"                                # one log per service
+$LogDir = Join-Path $Root "logs"                                # one log per service; LOG_DIR in .env may move it (below)
+$Logs = "logs"                                                  # the log folder as shown in messages
 $RunDir = Join-Path $Root ".run"                                # pid files for stop-all.ps1 (outside logs\ on purpose)
-$OldPidDir = Join-Path $LogDir ".pids"                          # where older versions kept them
+$OldPidDir = Join-Path $Root "logs\.pids"                       # where older versions kept them
 $Runner = Join-Path $Root "tools\run_logged.py"                 # appends a service's output; recreates logs\ if deleted
 function Ensure-Dirs { New-Item -ItemType Directory -Force -Path $LogDir, $RunDir | Out-Null }   # recreate if deleted
-Ensure-Dirs
 $Utf8 = New-Object System.Text.UTF8Encoding $false              # UTF-8 without BOM for our own log lines
 
 if (-not $Services -or $Services.Count -eq 0) { $Services = @("agent", "backend", "frontend") }
@@ -91,6 +91,14 @@ foreach ($line in (Get-Content ".env")) {                       # export KEY=VAL
   if (-not (Test-Path "Env:$k")) { Set-Item -Path "Env:$k" -Value $v }
 }
 function E($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ([string]::IsNullOrEmpty($v)) { return $default } return $v }
+
+# LOG_DIR from the shell or .env: relative = relative to this repository, absolute (E:\DEC-PROJECT-2026\logs) = there
+$logSetting = (E "LOG_DIR" "logs").Replace("/", "\")
+if (-not [System.IO.Path]::IsPathRooted($logSetting)) { $logSetting = Join-Path $Root $logSetting }
+$LogDir = [System.IO.Path]::GetFullPath($logSetting)                     # absolute, normalised
+$env:LOG_DIR = $LogDir                                          # the same folder for every tool started from here
+$Logs = if ($LogDir.StartsWith("$Root\", [System.StringComparison]::OrdinalIgnoreCase)) { $LogDir.Substring($Root.Length + 1) } else { $LogDir }
+Ensure-Dirs                                                     # log folder and .run\
 
 $AgentHost = E "AGENT_HOST" "127.0.0.1"; $AgentPort = E "AGENT_PORT" "8110"
 $BackendHost = E "BACKEND_HOST" "127.0.0.1"; $BackendPort = E "BACKEND_PORT" "8010"
@@ -143,13 +151,13 @@ function Wait-Healthy($name, $url, $secs) {
   for ($i = 0; $i -lt $secs; $i++) {
     if (Http-Ok $url) { Ok ("{0,-9} is up   {1}" -f $name, $url); return }
     if (-not (Pid-Alive $procId)) {
-      Warn "$name stopped while starting - last lines of logs\$name.log:"
+      Warn "$name stopped while starting - last lines of $Logs\$name.log:"
       Get-Content (Join-Path $LogDir "$name.log") -Tail 25 -ErrorAction SilentlyContinue | ForEach-Object { "      $_" }
       Die "$name did not start"
     }
     Start-Sleep -Seconds 1
   }
-  Die "$name did not answer $url within ${secs}s - see logs\$name.log"
+  Die "$name did not answer $url within ${secs}s - see $Logs\$name.log"
 }
 
 # ----------------------------------------------------------------------------- status
@@ -157,14 +165,14 @@ if ($Status) {
   foreach ($s in @("agent", "backend", "frontend")) {
     $procId = Read-Pid $s
     $url = @{ agent = "http://${AgentHost}:$AgentPort/health"; backend = "http://${BackendHost}:$BackendPort/health"; frontend = "http://${FrontHost}:$FrontPort/login" }[$s]
-    if ((Pid-Alive $procId) -and (Http-Ok $url)) { Ok ("{0,-9} running  pid {1}  log logs\{0}.log" -f $s, $procId) }
+    if ((Pid-Alive $procId) -and (Http-Ok $url)) { Ok ("{0,-9} running  pid {1}  log {2}\{0}.log" -f $s, $procId, $Logs) }
     elseif (Pid-Alive $procId) { Warn ("{0,-9} starting or unhealthy  pid {1}" -f $s, $procId) }
     else { Write-Host ("  --  {0,-9} stopped" -f $s) }
   }
   exit 0
 }
 
-Write-Host "K1 - starting: $($Services -join ' ')   (logs in logs\, stop with .\stop-all.ps1)" -ForegroundColor White
+Write-Host "K1 - starting: $($Services -join ' ')   (logs in $Logs\, stop with .\stop-all.ps1)" -ForegroundColor White
 
 # ---- Python 3.10+ and Node.js 20.9+
 $SysPy = $null
@@ -196,10 +204,10 @@ function Setup-Python($dir, $extras) {
   $current = if (Test-Path $stamp) { Get-Content $stamp } else { "" }
   if (-not $NoInstall -and $current -ne $want) {
     $name = if ($dir -eq "ai") { "agent" } else { $dir }
-    Info "installing $dir dependencies (first run takes a few minutes; output in logs\$name.log)"
+    Info "installing $dir dependencies (first run takes a few minutes; output in $Logs\$name.log)"
     Append (Join-Path $LogDir "$name.log") ("`r`n===== {0} installing {1}[{2}] =====`r`n" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $dir, $extras)
     $code = Run-Logged $name $Root "`"$py`" -m pip install --upgrade pip && `"$py`" -m pip install -e `"$dir[$extras]`""
-    if ($code -ne 0) { Die "pip install failed for $dir - see logs\$name.log" }
+    if ($code -ne 0) { Die "pip install failed for $dir - see $Logs\$name.log" }
     Set-Content -Path $stamp -Value $want
     Ok "$dir dependencies installed"
   }
@@ -219,8 +227,8 @@ if ((Wants "frontend") -and -not $NoInstall) {
   $want = (Get-FileHash (Join-Path $Root "frontend\package-lock.json") -Algorithm SHA256).Hash.Substring(0, 16)
   $current = if (Test-Path $stamp) { Get-Content $stamp } else { "" }
   if ($current -ne $want) {
-    Info "installing frontend dependencies (npm ci; output in logs\frontend.log)"
-    if ((Run-Logged "frontend" (Join-Path $Root "frontend") "npm.cmd ci --no-audit --no-fund") -ne 0) { Die "npm ci failed - see logs\frontend.log" }
+    Info "installing frontend dependencies (npm ci; output in $Logs\frontend.log)"
+    if ((Run-Logged "frontend" (Join-Path $Root "frontend") "npm.cmd ci --no-audit --no-fund") -ne 0) { Die "npm ci failed - see $Logs\frontend.log" }
     Set-Content -Path $stamp -Value $want
     Ok "frontend dependencies installed"
   }
@@ -250,8 +258,8 @@ if (Wants "agent") {
   else {
     if (Port-Busy $AgentHost $AgentPort) { Die (Busy-Msg $AgentPort "AGENT_PORT (and AGENT_URL)") }
     Rotate "agent"; Banner "agent"
-    Info "index: checking vectors + knowledge graph for $(E 'EMBEDDING_PROVIDER' 'hash'):$(E 'EMBEDDING_MODEL' '') (logs\agent.log)"
-    if ((Run-Logged "agent" (Join-Path $Root "ai") "`"$AiPy`" -m scripts.ingest_knowledge --if-needed") -ne 0) { Die "building the index (vectors + knowledge graph) failed - see the end of logs\agent.log" }
+    Info "index: checking vectors + knowledge graph for $(E 'EMBEDDING_PROVIDER' 'hash'):$(E 'EMBEDDING_MODEL' '') ($Logs\agent.log)"
+    if ((Run-Logged "agent" (Join-Path $Root "ai") "`"$AiPy`" -m scripts.ingest_knowledge --if-needed") -ne 0) { Die "building the index (vectors + knowledge graph) failed - see the end of $Logs\agent.log" }
     Start-Bg "agent" (Join-Path $Root "ai") "`"$AiPy`" -m agent_api"
     Wait-Healthy "agent" "http://${AgentHost}:$AgentPort/health" 60
   }
@@ -279,8 +287,8 @@ if (Wants "frontend") {
     $env:NO_COLOR = "1"                                                  # plain text in logs\frontend.log
     $fe = Join-Path $Root "frontend"
     if ($Prod) {
-      Info "building the frontend (next build; output in logs\frontend.log)"
-      if ((Run-Logged "frontend" $fe "npm.cmd run build") -ne 0) { Die "next build failed - see logs\frontend.log" }
+      Info "building the frontend (next build; output in $Logs\frontend.log)"
+      if ((Run-Logged "frontend" $fe "npm.cmd run build") -ne 0) { Die "next build failed - see $Logs\frontend.log" }
       Start-Bg "frontend" $fe "npm.cmd run start -- --hostname $FrontHost --port $FrontPort"
     } else {
       Start-Bg "frontend" $fe "npm.cmd run dev -- --hostname $FrontHost --port $FrontPort"
@@ -291,7 +299,7 @@ if (Wants "frontend") {
 
 Write-Host ""
 Write-Host "K1 is running.  Open http://${FrontHost}:$FrontPort  (sign in as carol, then as erin, and ask the same question; frank is the admin)" -ForegroundColor White
-Write-Host "  logs:   Get-Content logs\agent.log, logs\backend.log, logs\frontend.log -Wait -Tail 5"
+Write-Host "  logs:   Get-Content $Logs\agent.log, $Logs\backend.log, $Logs\frontend.log -Wait -Tail 5"
 Write-Host "  status: .\start-all.ps1 -Status      stop: .\stop-all.ps1"
 
 if ($Follow) {   # print new lines of every log until Ctrl+C, then stop everything

@@ -14,7 +14,7 @@ Purpose
         7. a poisoned page is answered without its payload; contact details are redacted for the intern
         8. the same question again is served from the cache, for the same scope only
         9. admin routes: refused for erin (403); frank verifies the audit chain
-       10. one request id appears in logs/frontend.log, logs/backend.log and logs/agent.log
+       10. one request id appears in the three logs (LOG_DIR: logs/ by default) - frontend, backend, agent
     Uses only the Python standard library, so it runs with any Python 3.10+ (no venv needed).
 
 Outcome
@@ -22,6 +22,7 @@ Outcome
 
 Usage
     ./start-all.sh && python e2e/smoke.py                          (default http://127.0.0.1:3010)
+    LOG_DIR=E:/DEC-PROJECT-2026/logs python e2e/smoke.py              (logs outside the repository)
     python e2e/smoke.py --url http://127.0.0.1:3010 --timeout 600     (a local LLM answers slowly)
 
 Used by
@@ -31,6 +32,7 @@ from __future__ import annotations  # postponed annotations
 
 import argparse  # --url, --timeout
 import json  # request/response bodies
+import os  # LOG_DIR from the shell
 import sys  # exit code
 import time  # let the last log lines land
 import urllib.error  # HTTP errors
@@ -42,6 +44,24 @@ ROOT = Path(__file__).resolve().parent.parent  # repository root
 FAILED: list[str] = []  # names of failed checks
 TIMEOUT = 180  # seconds per call (--timeout)
 FALCON = "What is the maximum enterprise value approved for Project Falcon?"  # restricted to finance leaders + exec
+
+
+def setting(name: str, default: str) -> str:
+    """A setting the way the services read it: environment variable first, then the root .env, then the default."""
+    if os.environ.get(name):  # the shell wins
+        return os.environ[name]  # e.g. LOG_DIR exported by the start-k1 launcher in E:\DEC-PROJECT-2026
+    env = ROOT / ".env"  # shared configuration
+    if env.exists():  # created by start-all on the first run
+        for line in env.read_text(encoding="utf-8").splitlines():  # KEY=value lines
+            if line.startswith(f"{name}="):  # the setting we want
+                return line.split("=", 1)[1].strip() or default  # empty -> default
+    return default  # not configured
+
+
+def log_dir() -> Path:
+    """The folder start-all writes the logs to (LOG_DIR; relative = relative to the repository)."""
+    d = Path(setting("LOG_DIR", "logs").replace("\\", "/"))  # Windows separators from .env
+    return d if d.is_absolute() else ROOT / d  # absolute stays, relative is anchored at the repository
 
 
 def call(base: str, method: str, path: str, token: str | None = None, body: dict | None = None,
@@ -164,7 +184,7 @@ def main() -> int:  # entry point; returns the exit code
     st, v = call(base, "GET", "/k1/admin/audit/verify", tok["frank"])  # the admin
     check("frank verifies the audit chain", st == 200 and v.get("chain_ok") is True, f"{v.get('entries')} entries")
 
-    logs = ROOT / "logs"  # 10. one request id in all three logs (only when start-all wrote them)
+    logs = log_dir()  # 10. one request id in all three logs (only when start-all wrote them)
     if (logs / "backend.log").exists():  # start-all wrote the logs
         time.sleep(0.5)  # let the last lines reach the files
         found = [n for n in ("frontend", "backend", "agent")  # services whose log has the id

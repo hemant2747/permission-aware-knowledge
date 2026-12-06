@@ -44,6 +44,8 @@
 #                          from ai/seed/ (index rebuilt) - ai/core/bootstrap.py, ai/agent_api/datawatch.py;
 #            backend/data/ the backend does the same from backend/seed/ - backend/app/bootstrap.py, app/datawatch.py.
 # =============================================================================
+{   # the whole script is one block: bash reads it completely before running it, so replacing or editing this
+    # file while it runs (a git pull, an update) cannot make the running copy read half-new lines
 set -uo pipefail   # unset variables are errors; a failing command in a pipe fails the pipe
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # repository root (folder of this script)
@@ -359,3 +361,6 @@ if [ "$FOLLOW" = 1 ]; then   # follow the logs; Ctrl+C stops everything that was
   tail -n 0 -F "${files[@]}" &
   wait $!
 fi
+
+exit
+}   # end of the block opened at the top

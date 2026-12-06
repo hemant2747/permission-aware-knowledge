@@ -17,6 +17,8 @@
 #            PowerShell: stop-all.ps1.
 # Used by : you, and start-all.sh -f (on Ctrl+C).
 # =============================================================================
+{   # the whole script is one block: bash reads it completely before running it, so replacing or editing this
+    # file while it runs (a git pull, an update) cannot make the running copy read half-new lines
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # repository root
@@ -150,3 +152,6 @@ stop_one() {
 for s in "${SERVICES[@]}"; do
   case "$s" in agent|backend|frontend) stop_one "$s" ;; *) echo "unknown service '$s' (agent | backend | frontend)" >&2 ;; esac
 done
+
+exit
+}   # end of the block opened at the top

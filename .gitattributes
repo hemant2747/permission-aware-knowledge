@@ -9,5 +9,7 @@
 # (PowerShell scripts stay LF: Windows PowerShell 5.1 and PowerShell 7 both read LF)
 # binary assets
 *.png binary
+# icons are binary (no line-ending conversion, no text diff)
 *.ico binary
+# web fonts are binary
 *.woff2 binary

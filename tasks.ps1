@@ -23,36 +23,38 @@ $ErrorActionPreference = "Continue"
 Set-Location $PSScriptRoot
 # each service's interpreter (created by setup or start-all.ps1)
 $aiPy = Join-Path $PSScriptRoot "ai\.venv\Scripts\python.exe"
-$bePy = Join-Path $PSScriptRoot "backend\.venv\Scripts\python.exe"
+$bePy = Join-Path $PSScriptRoot "backend\.venv\Scripts\python.exe"  # backend venv's Python
 # system Python for env\apply.py, e2e\smoke.py and creating the venvs
 $sysPy = if (Get-Command py -ErrorAction SilentlyContinue) { @("py", "-3") } else { @("python") }
+# SysPy <args>: run the system Python (py -3 / python / python3)
 function SysPy { & $sysPy[0] @($sysPy | Select-Object -Skip 1) @args }
 
-switch ($Task) {
+switch ($Task) {  # one branch per task
   "start" { & .\start-all.ps1 }                                         # agent, backend, frontend
   "stop" { & .\stop-all.ps1 }                                           # stop all three
   "status" { & .\start-all.ps1 -Status }                                # what is running
   "logs" { Get-Content logs\agent.log, logs\backend.log, logs\frontend.log -Tail 20 -Wait }   # follow (newest file first)
   "smoke" { SysPy e2e\smoke.py }                                        # end-to-end check of the running stack
   "recreate" { SysPy e2e\recreate.py --yes }                            # deletes vectors, graph, corpus, backend\data, logs, then all
-  "env" {
+  "env" {  # switch .env to a profile from env\
     if (-not $Arg) { SysPy env\apply.py --list; break }                 # show the profiles
     SysPy env\apply.py $Arg                                             # .env = example + profile, secrets kept
   }
-  "setup" {
-    if (-not (Test-Path ".env")) { Copy-Item .env.example .env }
-    if (-not (Test-Path $aiPy)) { SysPy -m venv ai\.venv }
+  "setup" {  # create .env and both venvs, install everything
+    if (-not (Test-Path ".env")) { Copy-Item .env.example .env }  # first run: start from the offline defaults
+    if (-not (Test-Path $aiPy)) { SysPy -m venv ai\.venv }  # the agent's venv
     & $aiPy -m pip install -e "ai[all]"                                 # agent service with every provider
-    if (-not (Test-Path $bePy)) { SysPy -m venv backend\.venv }
+    if (-not (Test-Path $bePy)) { SysPy -m venv backend\.venv }  # the backend's venv
     & $bePy -m pip install -e "backend[dev]"                            # backend
     Push-Location frontend; npm.cmd ci; Pop-Location                    # frontend
   }
-  "test" {
-    Push-Location ai; & $aiPy -m pytest -q; $a = $LASTEXITCODE; Pop-Location
-    Push-Location backend; & $bePy -m pytest -q; $b = $LASTEXITCODE; Pop-Location
+  "test" {  # every test suite and the frontend's lint + type check
+    Push-Location ai; & $aiPy -m pytest -q; $a = $LASTEXITCODE; Pop-Location  # agent tests
+    Push-Location backend; & $bePy -m pytest -q; $b = $LASTEXITCODE; Pop-Location  # backend tests
     & $bePy -m pytest -q tools\tests; $b += $LASTEXITCODE                 # the log runner (tools\run_logged.py)
+    # frontend lint and type check
     Push-Location frontend; npm.cmd run lint; $c = $LASTEXITCODE; npm.cmd run typecheck; $d = $LASTEXITCODE; Pop-Location
-    if ($a + $b + $c + $d -ne 0) { Write-Host "some checks failed" -ForegroundColor Red; exit 1 }
+    if ($a + $b + $c + $d -ne 0) { Write-Host "some checks failed" -ForegroundColor Red; exit 1 }  # any failure -> exit code 1
   }
   "ingest" { Push-Location ai; & $aiPy -m scripts.ingest_knowledge --force; Pop-Location }   # rebuild vectors + graph
   "doctor" { Push-Location ai; & $aiPy -m scripts.doctor; Pop-Location }                     # OK/FAIL per component
@@ -61,8 +63,8 @@ switch ($Task) {
   "chunking" { Push-Location ai; & $aiPy -m scripts.chunking_experiment --k 1; Pop-Location } # compare chunking strategies
   "corpus" { Push-Location ai; & $aiPy -m scripts.make_corpus; Pop-Location }                # regenerate seed corpus + users
   "mongo-up" { docker compose up -d mongo }                                                  # MongoDB with vector search
-  "mongo-down" { docker compose down }
+  "mongo-down" { docker compose down }  # stop MongoDB
   "docker-up" { docker compose --profile app up -d --build }                                 # whole stack in containers
-  "docker-down" { docker compose --profile app down }
+  "docker-down" { docker compose --profile app down }  # stop everything started with the app profile
   default { Get-Content $PSCommandPath -TotalCount 17 | Select-Object -Skip 1 }              # print the help block above
 }

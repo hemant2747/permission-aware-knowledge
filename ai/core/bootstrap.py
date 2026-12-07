@@ -40,6 +40,8 @@ Outcome
     ingest(force)      -> summary dict of a build
     ensure_ready()     -> {"seeded": [...], "ingest": "skipped" | summary}   (both steps; what start-up calls)
     missing()          -> [] when ai/data/ is complete, else what is gone (["corpus/fin-004.md", ...])
+    heal(deep)         -> recreates what is gone; deep=True also rebuilds an emptied / dropped vector collection
+                          (MongoDB too) and re-indexes documents changed in data/corpus
     heal()             -> None when nothing was missing, else {"missing", "seeded", "ingest", "checkpoints_reset"}
                           (or {"missing", "error", "checkpoints_reset"} when the repair failed)
 
@@ -282,18 +284,44 @@ def missing() -> list[str]:
     return gone  # [] = complete
 
 
-def heal() -> dict | None:
-    """Recreate whatever missing() reports. None when nothing was missing (or a failed repair waits for its retry
-    time). Safe to call from several threads: one repairs, the others find nothing missing afterwards."""
+def _problems(deep: bool) -> list[str]:
+    """missing(), plus - when deep - why the index itself is not current (needs_ingest): a MongoDB collection that
+    was dropped or emptied, vectors built by other embeddings, documents added / edited / removed in data/corpus.
+    The deep part reads the store and hashes the corpus, so it runs on the background check only, not per request."""
+    gone = missing()  # file-exists checks (cheap)
+    if gone or not deep:  # already something to repair, or the quick per-request check
+        return gone  # done
+    try:  # the store may be unreachable (MongoDB down): then there is nothing we could repair anyway
+        reason = needs_ingest()  # None when the index is current
+    except Exception as exc:  # unreachable / misconfigured store
+        log.debug("data: index check skipped: %s", exc)  # not worth a warning every few seconds
+        return []  # try again next time
+    return [f"index ({reason})"] if reason else []  # e.g. "index (collection is empty)"
+
+
+def repairing() -> bool:
+    """True while heal() is recreating something (requests then wait for it: see agent_api/datawatch.py)."""
+    return _HEAL_LOCK.locked()  # held for the whole repair
+
+
+def heal(deep: bool = False) -> dict | None:
+    """Recreate whatever is missing (see _problems). None when nothing was missing (or a failed repair waits for its
+    retry time). Safe to call from several threads: one repairs, the others find nothing missing afterwards.
+
+    deep=False (before every request): only file-exists checks. deep=True (the background check every
+    FOLDER_CHECK_SECONDS): also an emptied / dropped vector collection and documents changed in data/corpus."""
     global _retry_at  # set after a failure
-    if time.monotonic() < _retry_at or not missing():  # waiting after a failure, or nothing to do (the usual case)
+    if _HEAL_LOCK.locked():  # another thread is repairing right now (the vector file is written document by document)
+        with _HEAL_LOCK:  # wait until it is done, so the caller never reads a half-built index
+            pass  # then look again below
+    if time.monotonic() < _retry_at or not _problems(deep):  # waiting after a failure, or nothing to do (usual case)
         return None  # quick path
     with _HEAL_LOCK:  # one repair at a time
-        gone = missing()  # again: another thread may have repaired it while we waited for the lock
+        gone = _problems(deep)  # again: another thread may have repaired it while we waited for the lock
         if not gone:  # it did
             return None  # nothing left to do
         shown = ", ".join(gone[:6]) + (f" (+{len(gone) - 6} more)" if len(gone) > 6 else "")  # short list for the log
-        log.warning("data: missing in %s: %s - recreating", _where(), shown)  # logs/agent.log
+        log.warning("data: repairing %s - missing or out of date: %s", _where(), shown)  # logs/agent.log
         new_db = False  # whether a new checkpoint database was started
         try:  # re-embedding may fail (Ollama stopped), the disk may be full
             if _stale_stores():  # vector files deleted: drop the in-memory copies
@@ -314,6 +342,6 @@ def heal() -> dict | None:
             return {"missing": gone, "error": f"{type(exc).__name__}: {exc}", "checkpoints_reset": new_db}  # report
         _retry_at = 0.0  # success: no waiting
         log.info("data: %s repaired - %d file(s) from ai/seed/, index %s%s", _where(),
-                 len(ready["seeded"]), "up to date" if ready["ingest"] == "skipped" else "rebuilt",
+                 len(ready["seeded"]), "up to date" if ready["ingest"] == "skipped" else "updated",
                  ", new checkpoints.sqlite" if new_db else "")  # one summary line in logs/agent.log
         return {"missing": gone, **ready, "checkpoints_reset": new_db}  # what was done

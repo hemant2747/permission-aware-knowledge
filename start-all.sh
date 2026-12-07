@@ -169,9 +169,15 @@ banner() {   # separator line at the top of each run in the log
 LAUNCH=""   # detach services from this terminal so closing it does not stop them
 if command -v setsid >/dev/null 2>&1; then LAUNCH="setsid"; elif command -v nohup >/dev/null 2>&1; then LAUNCH="nohup"; fi
 
+note_log_dir() {   # .run/log-dir: this run's log folder, so stop-all and e2e/*.py find it without LOG_DIR set
+  local d="$LOG_DIR"
+  if [ "$WINDOWS" = 1 ] && command -v cygpath >/dev/null 2>&1; then d="$(cygpath -w "$d")"; fi   # /e/x -> E:\x (Python)
+  printf '%s\n' "$d" > "$RUN_DIR/log-dir"
+}
+
 start_bg() {   # start_bg <name> <dir> <command...>: run in the background, append output to logs/<name>.log
   local name="$1" dir="$2" log; shift 2
-  log="$(logf "$name")"; mkdir -p "$RUN_DIR"
+  log="$(logf "$name")"; mkdir -p "$RUN_DIR"; note_log_dir
   if [ -n "$SYS_PY" ]; then
     # through the log runner: it opens the log per line, so a deleted logs/ comes back with the next line (or within
     # FOLDER_CHECK_SECONDS while the service is quiet). exec: the pid is the runner; the service is its child and

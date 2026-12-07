@@ -13,7 +13,8 @@ backend/.env
 # logs/          one appended log per service; tools/run_logged.py recreates it with the next line (docs/LOGS.md)
 # ai/data/       recreated from ai/seed/ (knowledge markdown) + vectors rebuilt (ai/core/bootstrap.py, agent_api/datawatch.py)
 # backend/data/  recreated from backend/seed/ (test users) (backend/app/bootstrap.py, app/datawatch.py)
-# .run/          pid files of the running services (start-all.* / stop-all.*); if lost, stop-all finds them by port
+# .run/          pid files of the running services and log-dir (where this run's logs go); if lost, stop-all
+#                finds the services by port
 logs/
 ai/data/
 backend/data/

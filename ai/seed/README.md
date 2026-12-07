@@ -4,7 +4,9 @@ This folder is **generated**. Delete it at any time - also while the agent servi
 
 - **while the agent service runs**, it checks this folder before every request and every `FOLDER_CHECK_SECONDS`
   (default 5, in `.env`) and recreates whatever is missing within a few seconds, without a restart
-  (`ai/agent_api/datawatch.py` -> `ai/core/bootstrap.py: heal()`);
+  (`ai/agent_api/datawatch.py` -> `ai/core/bootstrap.py: heal()`). The periodic check also looks at the index
+  itself: an emptied or dropped vector collection (MongoDB included) is rebuilt, and documents you add, edit or
+  remove in `corpus/` are re-indexed;
 - **at every start** (`./start-all.sh`, `python -m agent_api`, or any `scripts.*` / `k1.evaluate` command) the
   same steps run before anything else.
 
@@ -22,8 +24,8 @@ Either way:
    graph never pauses, so only the stored states of earlier questions are lost.
 
 Your changes are safe: a seed file you edited in `data/` is never overwritten, and a document you added
-(a new file in `data/corpus/`) is indexed at the next start - or right away with the admin page's "Re-index"
-button. A seed file you did not touch is updated when the seed changes (after a `git pull`). To change the shipped
+(a new file in `data/corpus/`) is indexed within `FOLDER_CHECK_SECONDS` while the agent runs (or at the next start,
+or right away with the admin page's "Re-index" button). A seed file you did not touch is updated when the seed changes (after a `git pull`). To change the shipped
 corpus for everyone, edit `ai/seed/corpus/` (or `ai/scripts/make_corpus.py` and run it).
 
 Paths are relative to `ai/`. The backend's sign-in users live in `backend/data/` (recreated from `backend/seed/`).

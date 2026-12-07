@@ -27,6 +27,10 @@ What each test proves
     test_corpus_change_triggers_rebuild                a new document in data/corpus is indexed at the next start
     test_heal_restores_folder_while_running            ai/data deleted in a running process: restored (files, vectors,
                                                        graph), single files come back on their own
+    test_deep_heal_rebuilds_an_emptied_vector_store    the background check rebuilds an emptied collection (MongoDB
+                                                       has no file to miss)
+    test_deep_heal_reindexes_documents_changed_while_running  a document added while running is indexed
+    test_a_request_waits_for_a_running_repair          a request arriving mid-repair waits for the whole index
     test_heal_starts_a_new_checkpoint_database         checkpoints.sqlite deleted while open: a new one is created
     test_failed_heal_waits_before_retrying             a failing repair is retried after RETRY_SECONDS, not per request
 
@@ -445,6 +449,75 @@ def test_heal_restores_folder_while_running(monkeypatch, tmp_path):  # delete ai
         assert B.heal()["seeded"] == ["restored corpus/fin-004.md"]  # only it comes back
         (data / "graph" / "kb.json").unlink()  # the graph file deleted
         assert B.missing() == ["graph/kb.json"] and B.heal()["ingest"] != "skipped"  # rebuilt
+    finally:
+        reset_all()  # caches
+
+
+def test_deep_heal_rebuilds_an_emptied_vector_store(monkeypatch, tmp_path):  # e.g. the MongoDB collection dropped
+    import core.bootstrap as B  # module under test
+    from core import reset_all  # caches
+    from core.vectorstore import get_store  # the collection
+
+    _private_data_dir(monkeypatch, tmp_path)  # empty data dir
+    try:  # always restore the caches below
+        B.ensure_ready()  # start-up
+        chunks = get_store("kb").count()  # indexed
+        get_store("kb").reset()  # the collection is emptied; for JSON the file is still there
+        assert B.missing() == [] and B.heal() is None  # the per-request check only looks at files
+        fixed = B.heal(deep=True)  # the background check looks at the index too
+        assert fixed["missing"] == ["index (collection is empty)"] and get_store("kb").count() == chunks  # rebuilt
+        assert B.heal(deep=True) is None  # complete again
+    finally:
+        reset_all()  # caches
+
+
+def test_deep_heal_reindexes_documents_changed_while_running(monkeypatch, tmp_path):  # no restart needed
+    import core.bootstrap as B  # module under test
+    from core import reset_all  # caches
+    from core.vectorstore import get_store  # the collection
+
+    data = _private_data_dir(monkeypatch, tmp_path)  # empty data dir
+    try:  # always restore the caches below
+        B.ensure_ready()  # start-up
+        (data / "corpus" / "ops-002.md").write_text(  # a document added while the agent runs
+            '---\ndoc_id: "ops-002"\ntitle: "Parking"\ndepartment: "operations"\ntenant: "acme"\n'
+            'allowed_groups: ["all-staff"]\nsensitivity: 0\n---\n# Parking\nVisitor parking is on level -1.\n')
+        fixed = B.heal(deep=True)  # the background check
+        assert fixed["ingest"]["indexed"] == 1 and fixed["ingest"]["skipped"] == 27  # only the new document embedded
+        assert any(r.metadata["doc_id"] == "ops-002" for r in get_store("kb").iter_records())  # searchable now
+    finally:
+        reset_all()  # caches
+
+
+def test_a_request_waits_for_a_running_repair(monkeypatch, tmp_path):  # never reads a half-rebuilt index
+    import threading  # the background check repairs in its own thread
+    import time  # slow the repair down
+    from pathlib import Path  # the vector file
+
+    import core.bootstrap as B  # module under test
+    from core import reset_all  # caches
+    from core.config import get_settings  # settings
+    from core.vectorstore import get_store  # the collection
+
+    _private_data_dir(monkeypatch, tmp_path)  # empty data dir
+    try:  # always restore the caches below
+        B.ensure_ready()  # start-up
+        chunks = get_store("kb").count()  # complete index
+        real, started = B.ensure_ready, threading.Event()  # the real rebuild, and a signal that it began
+
+        def slow_rebuild():  # the rebuild of a large corpus takes a while
+            started.set()  # the repair is running now
+            time.sleep(0.5)  # meanwhile a request arrives
+            return real()  # rebuild
+
+        monkeypatch.setattr(B, "ensure_ready", slow_rebuild)  # heal() calls it
+        (Path(get_settings().vector_dir) / "kb.json").unlink()  # the vector file is deleted
+        worker = threading.Thread(target=B.heal, kwargs={"deep": True})  # the background check notices it
+        worker.start()  # repair starts
+        assert started.wait(5) and B.repairing()  # in progress
+        B.heal()  # what the request middleware runs: it waits for the running repair
+        assert not B.repairing() and get_store("kb").count() == chunks  # the request sees the complete index
+        worker.join(5)  # done
     finally:
         reset_all()  # caches
 

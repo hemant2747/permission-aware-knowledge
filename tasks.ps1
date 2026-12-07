@@ -4,7 +4,7 @@
   Purpose : one short command per common job across the three services (ai\, backend\, frontend\).
   Outcome :
     .\tasks.ps1 start | stop | status | logs | smoke     # the whole stack (start-all.ps1 / stop-all.ps1)
-    .\tasks.ps1 recreate                                 # delete logs\ + data folders while running; check they return
+    .\tasks.ps1 recreate                                 # delete each data folder + logs\ while running; check they return
     .\tasks.ps1 env ollama-json                          # switch .env to a profile from env\ (keeps secrets)
                                                          # profiles: offline | ollama-json | ollama-mongo | openai |
                                                          #           azure-openai | anthropic-ollama | lmstudio
@@ -34,7 +34,7 @@ switch ($Task) {
   "status" { & .\start-all.ps1 -Status }                                # what is running
   "logs" { Get-Content logs\agent.log, logs\backend.log, logs\frontend.log -Tail 20 -Wait }   # follow (newest file first)
   "smoke" { SysPy e2e\smoke.py }                                        # end-to-end check of the running stack
-  "recreate" { SysPy e2e\recreate.py --yes }                            # deletes logs\, ai\data\, backend\data\; checks they return
+  "recreate" { SysPy e2e\recreate.py --yes }                            # deletes vectors, graph, corpus, backend\data, logs, then all
   "env" {
     if (-not $Arg) { SysPy env\apply.py --list; break }                 # show the profiles
     SysPy env\apply.py $Arg                                             # .env = example + profile, secrets kept

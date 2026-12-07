@@ -85,7 +85,7 @@ changed.
 | `./start-all.sh --prod` | frontend as a production build (`next build` + `next start`) |
 | `./stop-all.sh` | stop all three (whole process trees) |
 | `python e2e/smoke.py` | end-to-end check of the running stack, the way a browser uses it (16 checks) |
-| `python e2e/recreate.py --yes` | delete `logs/`, `ai/data/`, `backend/data/` while the stack runs and check they come back |
+| `python e2e/recreate.py --yes` | delete the vector store, graph, corpus, `backend/data/`, the logs and finally everything while the stack runs; check each comes back |
 
 PowerShell has the same switches: `.\start-all.ps1 -Follow`, `-Status`, `-Prod`, `.\stop-all.ps1`. (If scripts are
 blocked: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.) The task runners wrap the same commands:
@@ -210,11 +210,20 @@ every request, and every `FOLDER_CHECK_SECONDS` (default 5) so they come back ev
 |---|---|
 | `logs/` | one file per service (`tools/run_logged.py`) |
 | `ai/data/` | corpus, users, revoked list and README from `ai/seed/`; the index (vectors + knowledge graph) rebuilt for the configured embeddings (`ai/core/bootstrap.py`, `ai/agent_api/datawatch.py`) |
+| the vector store alone (`ai/data/vectors*`, or an emptied / dropped MongoDB collection) | re-embedded by the agent's periodic check |
+| `ai/data/graph/` alone | the knowledge graph rebuilt (cached extractions are reused when they survive) |
 | `backend/data/` | the sign-in users and README from `backend/seed/` |
 
-Edits are kept: a seed file you changed in `data/` is never overwritten, and a document you add to `ai/data/corpus/`
-is indexed incrementally (only new or changed documents are re-embedded). Runtime state does not come back: deleting
-`ai/data/` starts a new audit chain. `python e2e/recreate.py --yes` proves it on the running stack.
+Edits are kept: a seed file you changed in `data/` is never overwritten, and a document you add, edit or remove in
+`ai/data/corpus/` is picked up by the next periodic check while the agent runs (only that document is re-embedded).
+A question that arrives while a repair runs waits for it, so it never searches a half-rebuilt index. Runtime state
+does not come back: deleting `ai/data/` starts a new audit chain.
+
+`python e2e/recreate.py --yes` proves it on the running stack, one scenario at a time - the vector store, the
+graph, the corpus, `backend/data/`, the logs (also when `LOG_DIR` points outside the repository) and all of them
+together - each deleted while running and back without a request. Deleted while K1 is stopped, they are all
+recreated by the next start. The local profiles keep no `checkpoints.sqlite` (`CHECKPOINTER=memory`), so on Windows
+nothing in `ai\data` is held open and the whole folder can be deleted while K1 runs.
 
 ---
 

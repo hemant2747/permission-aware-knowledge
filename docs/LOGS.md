@@ -31,7 +31,9 @@ opens the file for each line and closes it again, so:
 - nothing holds the files open, so on Windows you can delete `logs/` in Explorer while everything runs.
 
 The process ids that `stop-all.*` needs are kept in `.run/` (not in `logs/`), so deleting `logs/` never stops
-`stop-all` from finding the services. Even without pid files (an older version kept them in `logs/.pids/`),
+`stop-all` from finding the services. `.run/log-dir` records where the running stack writes its logs (also when the
+`E:\DEC-PROJECT-2026` launcher moved them with `LOG_DIR`), so `stop-all.*`, `e2e/smoke.py` and `e2e/recreate.py`
+use the same folder without `LOG_DIR` being set in your shell. Even without pid files (an older version kept them in `logs/.pids/`),
 `stop-all` finds the K1 services by their ports and stops only processes that belong to this repository.
 
 ## One request across the services

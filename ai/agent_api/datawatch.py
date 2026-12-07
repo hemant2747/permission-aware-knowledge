@@ -7,15 +7,18 @@ Purpose
 
         before every request   the middleware in agent_api/main.py calls needs_repair() (a few file-exists checks)
                                and, when something is gone, check() in a worker thread before the route runs;
-        every few seconds      a background thread calls check() every FOLDER_CHECK_SECONDS (default 5), so the
-                               folder comes back even when nobody uses the service.
+        every few seconds      a background thread calls check(deep=True) every FOLDER_CHECK_SECONDS (default 5),
+                               so the folder comes back even when nobody uses the service. The deep check also
+                               looks at the index itself: a vector collection that was emptied or dropped (the
+                               MongoDB "kb" collection too, which has no file to miss) is rebuilt, and documents
+                               added / edited / removed in data/corpus are re-indexed (only those documents).
 
     The K1 graph never pauses, so a deleted checkpoints.sqlite (CHECKPOINTER=sqlite) only loses the stored states
     of earlier questions; the audit log is separate (DATA_DIR/audit/) and comes back empty - a new chain starts.
 
 Outcome
-    needs_repair() -> True when something in ai/data/ is missing (cheap)
-    check()        -> None, or what heal() did ({"missing": [...], ...})
+    needs_repair() -> True when something in ai/data/ is missing, or a repair is running (cheap)
+    check(deep)    -> None, or what heal() did ({"missing": [...], ...})
     start(seconds) -> background check every `seconds` (0 or less = off); stop() ends it (service shutdown)
 
 Used by
@@ -25,14 +28,15 @@ Uses
     core/bootstrap.py (missing, heal).
 
 Tested by
-    tests/test_agent_api.py (test_deleted_data_dir_comes_back_while_running, test_background_check_*).
+    tests/test_agent_api.py (test_deleted_data_dir_comes_back_while_running, test_background_check_*),
+    tests/test_platform.py (test_deep_heal_*).
 """
 from __future__ import annotations  # postponed annotations
 
 import logging  # what was repaired, in logs/agent.log
 import threading  # background check
 
-from core.bootstrap import heal, missing  # what is gone / put it back
+from core.bootstrap import heal, missing, repairing  # what is gone / put it back / a repair is running
 
 log = logging.getLogger("datawatch")  # logger "datawatch"
 _STOP = threading.Event()  # set by stop()
@@ -40,17 +44,19 @@ _THREAD: threading.Thread | None = None  # the background checker, while it runs
 
 
 def needs_repair() -> bool:
-    """True when something in ai/data/ is missing (only file-exists checks)."""
+    """True when something in ai/data/ is missing (only file-exists checks), or a repair is running right now - the
+    request then waits in check() until it is done instead of reading a half-rebuilt index."""
     try:  # a permission problem must not break every request
-        return bool(missing())  # [] = complete
+        return repairing() or bool(missing())  # [] = complete
     except OSError:  # e.g. the folder is being deleted right now
         return True  # let check() sort it out
 
 
-def check() -> dict | None:
-    """Repair ai/data/ if needed. Never raises."""
+def check(deep: bool = False) -> dict | None:
+    """Repair ai/data/ if needed. Never raises. deep=True (background thread) also checks the index itself:
+    an emptied or dropped vector collection (MongoDB included) and documents changed in data/corpus."""
     try:  # heal() logs its own failures; anything else must not stop the caller
-        fixed = heal()  # None when nothing was missing
+        fixed = heal(deep)  # None when nothing was missing
     except Exception:  # unexpected (heal catches repair errors itself)
         log.exception("data check failed")  # full trace in logs/agent.log
         return None  # try again next time
@@ -64,7 +70,7 @@ def check() -> dict | None:
 def _loop(seconds: float) -> None:
     """Background thread: check() every `seconds` until stop()."""
     while not _STOP.wait(seconds):  # wait returns True (ends the loop) once stop() is called
-        check()  # repair if needed
+        check(deep=True)  # repair if needed, index included
 
 
 def start(seconds: float) -> None:

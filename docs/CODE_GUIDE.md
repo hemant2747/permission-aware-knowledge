@@ -313,11 +313,27 @@ ai/core/bootstrap.py: ensure_ready()
       └─ DATA_DIR/.ingest-state.json[key] = hash of the corpus
 ```
 
-While the services run, the same folder is checked before every request (`agent_api/main.py` middleware ->
-`datawatch.needs_repair()` -> `bootstrap.missing()`, a few file-exists checks) and every `FOLDER_CHECK_SECONDS` on
-a background thread. `heal()` repairs it once (a lock), resets the BM25 indexes and the stores whose file vanished,
-starts a new `checkpoints.sqlite` if it was deleted, and retries after `RETRY_SECONDS` when a repair fails (for
-example Ollama stopped) instead of on every request. The backend does the same for `backend/data/`.
+While the services run, the same folder is checked in two ways:
+
+```text
+before every request   agent_api/main.py middleware -> datawatch.needs_repair()
+                         bootstrap.repairing()  a repair is running -> the request waits for it (never a half index)
+                         bootstrap.missing()    file-exists checks: seed copies, state files, audit/,
+                                                VECTOR_DIR/kb.json (JSON), graph/kb.json, checkpoints.sqlite (sqlite)
+                       -> datawatch.check() -> bootstrap.heal()
+every FOLDER_CHECK_SECONDS (background thread)
+                       datawatch.check(deep=True) -> bootstrap.heal(deep=True)
+                         missing() as above, plus needs_ingest(): an emptied / dropped collection (MongoDB has no
+                         file to miss), other embeddings, documents added / edited / removed in data/corpus
+```
+
+`heal()` repairs once (a lock), resets the BM25 indexes and the stores whose file vanished, starts a new
+`checkpoints.sqlite` if it was deleted, and retries after `RETRY_SECONDS` when a repair fails (for example Ollama
+stopped) instead of on every request. The log line is `data: repairing ai/data - missing or out of date: ...`
+followed by `data: ai/data repaired - ...`. The backend does the same for `backend/data/` (file copies only).
+
+The local profiles use `CHECKPOINTER=memory`: the K1 graph never pauses, so nothing is lost, and on Windows an open
+`checkpoints.sqlite` would otherwise be locked and keep `ai\data` from being deleted while K1 runs.
 
 ### 4.3 Asking a question
 
@@ -699,7 +715,7 @@ embeddings changed), `python -m scripts.doctor` inside `ai/`.
 | Backend | `cd backend && .venv/bin/python -m pytest -q` | 17 | nothing (fake agent over ASGI) |
 | Log runner | `python -m pytest -q tools/tests` | 5 | real subprocesses |
 | Frontend | `npm run lint && npm run typecheck && npm run build` | - | Node 20.9+ |
-| End to end | `./start-all.sh && python e2e/smoke.py && python e2e/recreate.py --yes` | 16 + 6 checks | the running stack |
+| End to end | `./start-all.sh && python e2e/smoke.py && python e2e/recreate.py --yes` | 16 + 22 checks | the running stack |
 | Evaluation | `python -m k1.evaluate` | 42 questions | any profile |
 
 The evaluation's **hard gates** (CI fails otherwise): 0 ACL leaks, 0 injected instructions with every defence on,
@@ -776,7 +792,7 @@ wrapped in `<Protected>`, a component using `useApi`, a link in `components/AppS
 | Streamed answer shows all steps at once | A buffering proxy between browser and frontend | The proxy sets `no-transform` and `X-Accel-Buffering: no`; configure your reverse proxy not to buffer `text/event-stream` |
 | "too many questions - try again in N s" | Rate limit | Raise `RATE_LIMIT_PER_MINUTE` (0 = off) |
 | Console: "backend and agent service tokens do not match" | `AGENT_SERVICE_TOKEN` differs | One value in the root `.env`; restart both |
-| I deleted `ai/data/`, `backend/data/` or `logs/` | Expected | They come back within `FOLDER_CHECK_SECONDS`; the audit chain starts fresh |
+| I deleted `ai/data/`, `backend/data/`, the vector store or `logs/` | Expected | They come back within `FOLDER_CHECK_SECONDS` (the vector store after re-embedding); the audit chain starts fresh |
 | `ModuleNotFoundError: langchain_ollama` (or openai, anthropic, pymongo, sentence_transformers) | Extra not installed | `./start-all.sh` or `ai/.venv/bin/pip install -e "ai[all]"` (`[hf]` for NLI / cross-encoder / classifier) |
 | `$'\r': command not found` | Windows line endings in a `.sh` | `git checkout -- start-all.sh stop-all.sh` |
 

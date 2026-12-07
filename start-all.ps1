@@ -144,6 +144,7 @@ function Start-Bg($name, $dir, $command) {    # start in a hidden window; output
   }
   $p = Start-Process -FilePath "cmd.exe" -ArgumentList "/s /c `"$line`"" -WorkingDirectory $dir -WindowStyle Hidden -PassThru
   Set-Content -Path (Join-Path $RunDir "$name.pid") -Value $p.Id   # cmd.exe pid; stop-all.ps1 kills its whole tree
+  Set-Content -Path (Join-Path $RunDir "log-dir") -Value $LogDir    # this run's log folder (stop-all, e2e\*.py)
   Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $OldPidDir "$name.pid"), (Join-Path $OldPidDir "$name.winpid")
 }
 function Wait-Healthy($name, $url, $secs) {

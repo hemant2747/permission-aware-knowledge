@@ -59,7 +59,16 @@ def setting(name: str, default: str) -> str:
 
 
 def log_dir() -> Path:
-    """The folder start-all writes the logs to (LOG_DIR; relative = relative to the repository)."""
+    """The folder start-all writes the logs to: LOG_DIR from the shell, else what start-all noted for the running
+    stack in .run/log-dir (the E:\\DEC-PROJECT-2026 launcher moves the logs there), else LOG_DIR in .env, else logs/
+    (relative = relative to the repository)."""
+    if not os.environ.get("LOG_DIR"):  # the shell did not say
+        try:  # written by start-all on every start
+            noted = (ROOT / ".run" / "log-dir").read_text(encoding="utf-8").strip()  # absolute folder of this run
+        except OSError:  # not started by start-all (or .run/ deleted)
+            noted = ""  # fall back to the settings
+        if noted:  # the running stack's folder
+            return Path(noted)  # absolute
     d = Path(setting("LOG_DIR", "logs").replace("\\", "/"))  # Windows separators from .env
     return d if d.is_absolute() else ROOT / d  # absolute stays, relative is anchored at the repository
 

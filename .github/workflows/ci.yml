@@ -78,7 +78,7 @@ jobs:
         with: {node-version: "22"}
       - run: ./start-all.sh                        # creates .env (offline defaults) + token, installs, starts all three
       - run: python e2e/smoke.py                   # sign-in, scoped answers, streaming, no existence leak, admin, logs
-      - run: python e2e/recreate.py --yes          # delete logs/, ai/data/, backend/data/ while running; they come back
+      - run: python e2e/recreate.py --yes          # delete vectors, graph, corpus, backend/data, logs, then all; each comes back
       - if: always()
         run: ./stop-all.sh
       - if: always()

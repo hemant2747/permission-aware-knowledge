@@ -130,6 +130,7 @@ def test_documents_list_follows_the_acl():  # the user's view of the corpus
 def test_request_body_is_validated():  # malformed requests never reach the graph
     assert client.post("/v1/ask", json={"query": "x", "user": who("erin")}, headers=H).status_code == 422  # too short
     assert client.post("/v1/ask", json={"query": "annual leave"}, headers=H).status_code == 422  # no identity
+    # a user without tenant/groups/clearance is rejected by validation (422) before any search runs
     assert client.post("/v1/ask", json={"query": "annual leave", "user": {"id": "x"}}, headers=H).status_code == 422
 
 
@@ -181,7 +182,7 @@ def test_deleted_data_dir_comes_back_while_running(monkeypatch, tmp_path):  # th
         assert "24 days" in body["answer"]  # served from the rebuilt index
         assert missing() == [] and len(list((data / "corpus").glob("*.md"))) == 27  # folder complete again
         assert (data / "graph" / "kb.json").exists() and (data / "users.json").exists()  # graph + users too
-    finally:
+    finally:  # always restore the settings for the next test
         reset_all()  # caches
 
 
@@ -198,6 +199,6 @@ def test_background_check_recreates_without_requests(monkeypatch, tmp_path):  # 
         while missing() and time.time() < deadline:  # wait for the background thread
             time.sleep(0.05)  # short pause
         assert missing() == [] and (data / "vectors" / "kb.json").exists()  # recreated without a request
-    finally:
+    finally:  # always stop the background check and restore the settings
         datawatch.stop()  # end the thread
         reset_all()  # caches

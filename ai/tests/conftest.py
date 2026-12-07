@@ -31,18 +31,22 @@ ROOT = Path(__file__).resolve().parent.parent  # the ai/ service folder
 # used here by offline_env and at module level
 DATA = Path(tempfile.mkdtemp(prefix="k1-test-data-"))  # throw-away data dir for this test session
 os.environ.update({  # real env vars win over .env, so this pins the offline profile
+    # offline: local mode, fake LLM, hash embeddings (no model service needed), 384-dim vectors
     "ENV": "local", "LLM_PROVIDER": "fake", "LLM_API_KEY": "", "EMBEDDING_PROVIDER": "hash", "EMBEDDING_DIM": "384",
+    # JSON vectors, no stored graph state, audit in a file, knowledge graph on
     "VECTOR_BACKEND": "json", "CHECKPOINTER": "memory", "AUDIT_BACKEND": "file", "GRAPHRAG": "true",
+    # the default chunking and retrieval; multi-query off for speed
     "CHUNK_STRATEGY": "markdown", "RETRIEVAL_MODE": "hybrid", "RERANKER": "lexical", "MULTI_QUERY": "false",
+    # lexical citation check, rule-based injection scan, semantic cache on
     "CITATION_VALIDATOR": "lexical", "INJECTION_DETECTOR": "rules", "SEMANTIC_CACHE": "true",
-    "DATA_DIR": str(DATA), "VECTOR_DIR": str(DATA / "vectors"),
+    "DATA_DIR": str(DATA), "VECTOR_DIR": str(DATA / "vectors"),  # a temporary data folder, so tests never touch ai/data
     "AGENT_SERVICE_TOKEN": "test-service-token", "LOG_LEVEL": "WARNING",  # agent_api: shared secret, quiet logs
     "FOLDER_CHECK_SECONDS": "0",  # no background data check unless a test starts one (requests still check)
 })
 
 
 @pytest.fixture(scope="session", autouse=True)  # runs once, before the first test, for every test
-def offline_env():
+def offline_env():  # autouse fixture: every test runs with the offline settings above
     from core import reset_all  # cache reset helper
 
     reset_all()  # drop anything cached before the env vars were set

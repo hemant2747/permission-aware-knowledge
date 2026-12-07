@@ -63,7 +63,7 @@ def main() -> None:  # used here by  and at module level
     print()  # blank line
 
     ok, bad = AuditLog("k1").verify()  # scene 4
-    print(f"4. Audit chain: {'intact' if ok else f'BROKEN at seq {bad}'} "
+    print(f"4. Audit chain: {'intact' if ok else f'BROKEN at seq {bad}'} "  # the demo's last line: is the audit chain intact
           f"({sum(1 for _ in AuditLog('k1').entries())} entries, ids and hashes only)")  # result
 
 

@@ -44,18 +44,19 @@ GENESIS = "0" * 64  # the "previous hash" of the very first entry
 def canonical(obj: Any) -> str:  # used here by AuditLog.append, AuditLog.verify
     """Deterministic JSON: sorted keys, no spaces. The same entry always gives the same string (and hash)."""
     # sorted keys, compact separators, non-JSON values as strings
+    # the same dict always gives the same text (sorted keys, no spaces) - so its hash is stable
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str, ensure_ascii=False)
 
 
 # used by agent_api/routes.py (_audit_cache_hit); k1/agents.py (audit); used here by AuditLog.append, AuditLog.verify
-def sha256(s: str) -> str:
+def sha256(s: str) -> str:  # used for the chain links and to store hashes instead of text
     """Hex SHA-256 of a string."""
     return hashlib.sha256(s.encode("utf-8")).hexdigest()  # 64 hex characters
 
 
 # used by agent_api/routes.py (_audit_cache_hit, admin_recent, admin_verify); k1/agents.py (audit); scripts/demo.py (main); tested
 #   in test_k1.py, test_platform.py
-class AuditLog:
+class AuditLog:  # append-only log file DATA_DIR/audit/<stream>.jsonl
     """One named stream of hash-chained entries (K1 uses the stream "k1")."""
 
     # used by agent_api/routes.py (_audit_cache_hit, admin_recent, admin_verify); k1/agents.py (audit); scripts/demo.py (main);
@@ -70,7 +71,7 @@ class AuditLog:
             self.coll = get_mongo_db()[f"audit_{stream}"]  # e.g. collection "audit_k1"
             self.coll.create_index("seq", unique=True)  # a unique sequence number = no forked chains
             self.path = None  # not used in mongo mode
-        else:
+        else:  # the first entry links to a fixed genesis value
             self.coll = None  # not used in file mode
             self.path = Path(self.s.data_dir) / "audit" / f"{stream}.jsonl"  # e.g. data/audit/k1.jsonl
             self.path.parent.mkdir(parents=True, exist_ok=True)  # create data/audit/ if needed
@@ -93,11 +94,12 @@ class AuditLog:
         return d["seq"], d["hash"]  # where the chain ends
 
     # used by agent_api/routes.py (_audit_cache_hit); k1/agents.py (audit)
+    # -> the stored entry with its own hash (entry_hash) and the previous one (prev_hash)
     def append(self, event_type: str, payload: dict[str, Any], actor: str = "system") -> dict:
         """Add one entry chained to the previous one; returns the stored entry."""
         with self._lock:  # read tail + write must not interleave with another append
             seq, prev = self._tail()  # where the chain currently ends
-            entry = {
+            entry = {  # the entry before hashing: time, type, actor, payload, link to the previous entry
                 "seq": seq + 1,  # next sequence number
                 "ts": datetime.now(timezone.utc).isoformat(),  # when (UTC)
                 "stream": self.stream,  # which log
@@ -109,14 +111,14 @@ class AuditLog:
             entry["hash"] = sha256(prev + canonical(entry))  # hash covers the previous hash and this entry
             if self.coll is not None:  # MongoDB backend
                 self.coll.insert_one(dict(entry))  # copy: insert_one adds an _id field to the dict it gets
-            else:
+            else:  # first entry of a new chain
                 self.path.parent.mkdir(parents=True, exist_ok=True)  # data/audit/ may have been deleted while running
                 with open(self.path, "a", encoding="utf-8") as fh:  # append-only file
                     fh.write(canonical(entry) + "\n")  # one JSON line per entry
             return entry  # the stored entry (with its hash)
 
     # used by agent_api/routes.py (admin_verify); scripts/demo.py (main); used here by AuditLog.tail, AuditLog.verify
-    def entries(self) -> Iterator[dict]:
+    def entries(self) -> Iterator[dict]:  # -> every entry in file order (a missing file = no entries)
         """All entries in order."""
         if self.coll is not None:  # MongoDB backend
             for d in self.coll.find({}, {"_id": 0}).sort("seq", 1):  # without Mongo's _id, ordered by seq
@@ -139,6 +141,7 @@ class AuditLog:
         return list(reversed(last))  # newest first
 
     # used by agent_api/routes.py (admin_verify); scripts/demo.py (main); tested in test_k1.py, test_platform.py
+    # -> (True, None) when every link matches, else (False, index of the first broken entry)
     def verify(self) -> tuple[bool, int | None]:
         """Recompute the chain. Returns (ok, first_bad_seq)."""
         prev = GENESIS  # expected previous hash of the first entry

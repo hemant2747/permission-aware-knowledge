@@ -8,13 +8,14 @@
 # Used by : pip, pytest, ruff, start-all.sh / start-all.ps1 (first-run install), ai/Dockerfile, CI.
 # =============================================================================
 
-[build-system]
+[build-system]  # how pip builds the package
 requires = ["setuptools>=69"]                 # build backend needed to install the project
-build-backend = "setuptools.build_meta"
+build-backend = "setuptools.build_meta"  # setuptools does the build
 
-[project]
+[project]  # package metadata
 name = "k1-ai"                                # distribution name: the AI agent service of the K1 repo
-version = "0.1.0"
+version = "0.1.0"  # version of the agent service
+# one-line description
 description = "K1 agent service: permission-aware knowledge assistant (LangGraph) with switchable LLM and vector store"
 readme = "README.md"                          # ai/README.md (the service overview)
 requires-python = ">=3.10"                    # tested on 3.10, 3.12 and 3.13
@@ -43,19 +44,19 @@ otel = ["opentelemetry-sdk>=1.25", "opentelemetry-exporter-otlp>=1.25"]  # OTEL_
 dev = ["pytest>=8", "mongomock>=4.1", "ruff>=0.5", "langgraph-checkpoint-sqlite>=2.0"]  # tests and lint
 all = ["k1-ai[ollama,openai,anthropic,mongo,sqlite,dev]"]  # everything except hf/otel
 
-[tool.setuptools.packages.find]
+[tool.setuptools.packages.find]  # which folders are Python packages
 include = ["core*", "k1*", "agent_api*", "scripts*"]     # the Python packages of the agent service
 
-[tool.pytest.ini_options]
+[tool.pytest.ini_options]  # pytest settings
 testpaths = ["tests"]                         # where pytest looks for tests
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = ["ignore::DeprecationWarning"]  # hide deprecation warnings of the libraries
 
-[tool.ruff]
+[tool.ruff]  # ruff (lint) settings
 line-length = 130                             # long lines are allowed for readable inline comments
 target-version = "py310"                      # lowest supported Python version
 
-[tool.ruff.lint]
+[tool.ruff.lint]  # which rule groups ruff checks
 select = ["E", "F", "I"]                      # pycodestyle errors, pyflakes, import order (stable across ruff versions)
 
-[tool.ruff.lint.per-file-ignores]
+[tool.ruff.lint.per-file-ignores]  # exceptions per file
 "scripts/make_corpus.py" = ["E501"]           # the sample documents are prose: one paragraph per line, as written

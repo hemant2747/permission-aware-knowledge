@@ -20,9 +20,10 @@ from __future__ import annotations  # postponed annotations (Python 3.10 compati
 
 
 # used by scripts/chunking_experiment.py (_sweep); tested in conftest.py, test_agent_api.py, test_platform.py
-def reset_all() -> None:
+def reset_all() -> None:  # forget every cached object (settings, models, stores, graph) - tests and env switches call it
     """Forget every cached singleton. Call after changing environment variables (tests, notebooks)."""
     # imported inside the function so importing "core" stays cheap and free of circular imports
+    # imported here (not at the top) so that importing core stays cheap
     from . import checkpoint, config, embeddings, graphrag, llm, retrieval, vectorstore
 
     config.get_settings.cache_clear()  # next get_settings() re-reads env vars and .env

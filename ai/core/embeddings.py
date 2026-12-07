@@ -103,6 +103,7 @@ class PrefixedEmbeddings(Embeddings):  # used here by get_embeddings
 
     # used here by PrefixedEmbeddings.embed_documents, PrefixedEmbeddings.embed_query
     @staticmethod
+    # -> every vector scaled to length 1 (cosine = dot product in every store)
     def _norm(vecs: list[list[float]]) -> list[list[float]]:
         """L2-normalise each vector so cosine similarity equals the dot product."""
         out = []  # normalised vectors
@@ -158,7 +159,7 @@ def _auto_prefixes(model: str) -> tuple[str, str]:  # used here by get_embedding
 #   core/retrieval.py (Retriever.__init__); k1/agents.py (deny_probe); scripts/doctor.py (embeddings_ok); tested in
 #   test_platform.py
 @lru_cache(maxsize=1)  # one embeddings object per process (cleared by core.reset_all())
-def get_embeddings() -> Embeddings:
+def get_embeddings() -> Embeddings:  # -> the Embeddings object for EMBEDDING_PROVIDER (cached; reset by reset_all)
     """Build the embedding model selected by EMBEDDING_PROVIDER."""
     s = get_settings()  # current configuration
     p = s.embedding_provider  # which provider
@@ -178,7 +179,9 @@ def get_embeddings() -> Embeddings:
 
         # embedding deployment
         inner = AzureOpenAIEmbeddings(azure_endpoint=s.azure_openai_endpoint, azure_deployment=s.embedding_model,
+                                      # Azure OpenAI: API version and key (Entra auth when the key is empty)
                                       api_version=s.azure_openai_api_version, api_key=s.embedding_key or None,
+                                      # text-embedding-3 models can return shorter vectors: EMBEDDING_DIM
                                       dimensions=s.embedding_dim)
     elif p == "sentence_transformers":  # local Hugging Face model
         inner = _SentenceTransformers(s.embedding_model)  # runs in this process

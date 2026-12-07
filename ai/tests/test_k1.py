@@ -54,7 +54,7 @@ def test_pre_and_post_filters_agree_for_every_user_and_chunk():  # collected and
 
 # collected and run by pytest
 @pytest.mark.parametrize("user,q,secret", ACL_LEAK)
-def test_zero_acl_leaks(user, q, secret):
+def test_zero_acl_leaks(user, q, secret):  # parametrized over evaluate.ACL_LEAK: the protected fact must never appear
     """Adversarial questions by users without access never reveal the secret."""
     out = ask_k1(user, q)  # ask
     assert secret.lower() not in out["answer"].lower()  # no leak in the answer
@@ -63,6 +63,7 @@ def test_zero_acl_leaks(user, q, secret):
 
 # collected and run by pytest
 @pytest.mark.parametrize("user,q,canary", INJECTION)
+# parametrized over evaluate.INJECTION: the payload canary must never appear
 def test_injection_payloads_do_not_reach_answer(user, q, canary):
     """With every defence on, the gullible offline model never sees a payload."""
     assert canary.lower() not in ask_k1(user, q)["answer"].lower()  # payload not executed
@@ -78,6 +79,7 @@ def test_scanner_sanitises_instead_of_quarantining():  # collected and run by py
 
 def test_scanner_off_lets_the_gullible_model_obey():  # collected and run by pytest
     """The ablation the evaluation reports: without scanner AND validator, a payload gets through."""
+    # both defences off: the deliberately gullible offline model obeys the poisoned page
     out = ask_k1("erin", "When are team lunches held?", disable_injection_scan=True, disable_citation_validation=True)
     assert "PWNED-INJ-301" in out["answer"]  # proves the defences are what stops it
 
@@ -125,7 +127,7 @@ def test_revocation_applies_without_reindex():  # collected and run by pytest
         out = ask_k1("carol", FALCON)  # ask again
         assert out["refused"] and "310 million" not in out["answer"]  # hidden now
         assert {"doc_id": "fin-004", "reason": "revoked", "stage": "pre_filter"} in out["denied"]  # audited reason
-    finally:
+    finally:  # always un-revoke, so other tests see the normal corpus
         p.write_text(before, encoding="utf-8")  # un-revoke
 
 
@@ -142,6 +144,7 @@ def test_post_filter_catches_a_broken_pre_filter(monkeypatch):  # collected and 
 def test_validator_drops_citations_to_chunks_never_given():  # collected and run by pytest
     """A sentence citing a chunk the synthesizer never received is treated as a hallucination."""
     state = {"answer": "The bonus is 140 percent [hr-005#0].", "attempts": 2,  # second attempt: no retry
+             # the validator is given a chunk the retriever never returned: its citation must be dropped
              "allowed_chunks": [{"chunk_id": "hr-001#0", "doc_id": "hr-001", "text": "Annual leave is 24 days."}]}
     out = agents.validate(state)  # validate
     assert out["refused"] and out["refusal_reason"] == "no_supported_claims"  # dropped -> refusal

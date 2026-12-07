@@ -43,7 +43,7 @@ HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.M)  # a markdown heading: 1-6 
 
 # used here by chunk_document, markdown, parent_child, sentence_window
 @dataclass
-class Chunk:
+class Chunk:  # one piece of a document: its text + metadata (ACL fields are copied in by chunk_document)
     """One piece of a document, ready to embed."""
 
     text: str  # what is embedded and shown to the model (markdown chunks start with "[breadcrumb]\n")
@@ -68,6 +68,7 @@ def fixed(text: str, size: int = 180, overlap: int = 30) -> list[str]:  # used h
 
 
 def recursive(text: str, size: int = 180, overlap: int = 30,  # used here by chunk_document, markdown, parent_child
+              # separators tried in order: paragraphs, lines, sentences, words
               seps: tuple[str, ...] = ("\n\n", "\n", ". ", " ")) -> list[str]:
     """Greedily pack the largest units that fit; go one separator level finer only for units that do not fit."""
     if len(_words(text)) <= size:  # the whole text fits
@@ -126,11 +127,13 @@ def markdown(text: str, size: int = 180, overlap: int = 30, title: str = "") -> 
 def sentence_window(text: str, window: int = 2) -> list[Chunk]:  # used here by chunk_document
     """One chunk per sentence; the surrounding +-window sentences are kept in metadata["window"]."""
     sents = sentences(text)  # all sentences
+    # one chunk per sentence; its neighbours are kept as "window" for the LLM to read
     return [Chunk(s, {"window": " ".join(sents[max(0, i - window):i + window + 1]), "sentence_index": i})
             for i, s in enumerate(sents)]  # precise matching, enough context to answer
 
 
 def semantic(text: str, embed_fn: Callable[[list[str]], list[list[float]]], percentile: float = 85,  # used here by chunk_document
+             # min/max words per chunk: a topic shift ends a chunk only between these sizes
              min_words: int = 40, max_words: int = 260) -> list[str]:
     """Cut at topic shifts: where the distance between neighbouring sentences is in the top (100-percentile)%."""
     sents = sentences(text)  # all sentences
@@ -166,24 +169,31 @@ def parent_child(text: str, parent_size: int = 400, child_size: int = 100) -> li
 # --------------------------------------------------------------------------- #
 # used by core/ingest.py (ingest); tested in test_platform.py
 def chunk_document(text: str, meta: dict[str, Any], strategy: str = "markdown", size: int = 180,
+                   # -> chunks of one document; every chunk inherits the document's metadata (tenant, groups, sensitivity ...)
                    overlap: int = 30, embed_fn: Callable | None = None) -> list[Chunk]:
     """Dispatch on the strategy and attach the document's metadata (ACL fields included) to every chunk."""
     title = meta.get("title", "")  # used in markdown breadcrumbs
     if strategy == "fixed":  # word windows
+        # fixed: windows of `size` words, `overlap` words shared with the next
         chunks = [Chunk(c) for c in fixed(text, size, overlap)]
     elif strategy == "recursive":  # structure-aware packing
+        # recursive: split at the biggest separator that keeps chunks under `size`
         chunks = [Chunk(c) for c in recursive(text, size, overlap)]
     elif strategy == "markdown":  # headings + breadcrumbs (default)
+        # markdown (the default): per heading section, the heading path kept in each chunk
         chunks = markdown(text, size, overlap, title)
     elif strategy == "sentence_window":  # one sentence per chunk
-        chunks = sentence_window(text)
+        chunks = sentence_window(text)  # sentence_window: one sentence per chunk
     elif strategy == "semantic":  # topic shifts
         if embed_fn is None:  # needs embeddings
             raise ValueError("semantic chunking needs embed_fn")  # programming error
+        # semantic: split where the embedding of consecutive sentences changes topic (needs embed_fn)
         chunks = [Chunk(c) for c in semantic(text, embed_fn)]
     elif strategy == "parent_child":  # small children, big parents
+        # parent_child: small chunks to search, the larger parent returned to the LLM
         chunks = parent_child(text, size * 2, max(40, size // 2))
     else:  # pragma: no cover - CHUNK_STRATEGY is validated by config.py
+        # CHUNK_STRATEGY is validated in config.py, so this only happens when called directly
         raise ValueError(f"unknown chunk strategy {strategy}")
     for i, c in enumerate(chunks):  # every chunk
         # ACLs, tenant and doc identity are INHERITED: a chunk must never be more visible than its document

@@ -39,7 +39,9 @@ from .config import get_settings  # cache switches
 
 
 # used by agent_api/routes.py (_scope); tested in test_platform.py
+# -> a short hash: same tenant + groups + clearance + index version + revocations = same scope
 def scope_fingerprint(tenant: str, groups: list[str], clearance: int, index_version: int,
+                      # revoked documents change the scope, so an answer citing them is never reused
                       revoked: list[str] | None = None) -> str:
     """Hash of everything that decides what a user may see; part of every cache key."""
     raw = (f"{tenant}|{','.join(sorted(groups))}|{clearance}|v{index_version}|"  # identity + index version
@@ -48,8 +50,8 @@ def scope_fingerprint(tenant: str, groups: list[str], clearance: int, index_vers
 
 
 # used here by SemanticCache.__init__, SemanticCache.put
-@dataclass
-class _Entry:
+@dataclass  # one cached answer
+class _Entry:  # query vector (unit length) + the response + when it was stored
     """One cached answer."""
 
     vec: np.ndarray  # normalised question vector
@@ -61,6 +63,7 @@ class SemanticCache:  # used by agent_api/routes.py (cache); tested in test_plat
     """Answers bucketed by permission scope; a hit needs the same scope AND a near-identical question."""
 
     # used by agent_api/routes.py (cache); tested in test_platform.py
+    # ttl_s: how long an answer may be reused (SEMANTIC_CACHE_TTL_S); max_entries: memory bound
     def __init__(self, ttl_s: int | None = None, max_entries: int = 5000):
         self.ttl = ttl_s  # seconds; None = SEMANTIC_CACHE_TTL_S at put() time
         self.max = max_entries  # per scope
@@ -69,8 +72,8 @@ class SemanticCache:  # used by agent_api/routes.py (cache); tested in test_plat
         self.hits = self.misses = 0  # counters for /metrics and the admin console
 
     # used here by SemanticCache.get, SemanticCache.put
-    @staticmethod
-    def _unit(vec: list[float]) -> np.ndarray:
+    @staticmethod  # does not need the instance
+    def _unit(vec: list[float]) -> np.ndarray:  # -> the vector scaled to length 1 (cosine similarity becomes a dot product)
         """Normalised float32 vector (so a dot product is the cosine)."""
         v = np.asarray(vec, dtype=np.float32)  # NumPy vector
         return v / (np.linalg.norm(v) or 1.0)  # unit length
@@ -111,8 +114,9 @@ class SemanticCache:  # used by agent_api/routes.py (cache); tested in test_plat
             self._by_scope.clear()  # empty
 
     # used by agent_api/routes.py (admin_cache_clear, admin_stats); core/bootstrap.py (ingest); scripts/doctor.py (main)
-    def stats(self) -> dict:
+    def stats(self) -> dict:  # -> numbers for the Admin page
         """Counters for /metrics and the admin console."""
         with self._lock:  # consistent snapshot
+            # hits, misses, scopes with cached answers and the similarity threshold
             return {"hits": self.hits, "misses": self.misses, "scopes": len(self._by_scope),
                     "entries": sum(len(v) for v in self._by_scope.values())}  # sizes

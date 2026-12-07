@@ -58,6 +58,7 @@ class MongoVectorStore:  # tested in test_platform.py
     # keyword-only options after *
     # tested in test_platform.py
     def __init__(self, collection: str, *, client, db: str, fingerprint: str, dim: int, mode: str = "atlas",
+                 # name of the Atlas search index, and the fields $vectorSearch may filter on
                  index_name: str = "vector_index", filter_fields: list[str] | None = None):
         self.collection = collection  # e.g. "kb"
         self.db = client[db]  # database handle
@@ -71,7 +72,7 @@ class MongoVectorStore:  # tested in test_platform.py
     # used by agent_api/routes.py (_scope, admin_ingest, admin_stats); core/bootstrap.py (ingest); core/retrieval.py (bm25_for);
     #   tested in test_platform.py
     @property
-    def version(self) -> int:
+    def version(self) -> int:  # -> grows with every write (stored in the collection's meta document)
         """Write counter kept in MongoDB, so an ingest run by another process also invalidates caches here."""
         doc = self._versions.find_one({"_id": self.collection})  # one small document per collection
         return int(doc["version"]) if doc else 0  # 0 before the first write
@@ -86,12 +87,13 @@ class MongoVectorStore:  # tested in test_platform.py
         doc = self.coll.find_one({"embedding_fp": {"$exists": True}}, {"embedding_fp": 1})  # any stored document
         if doc and doc["embedding_fp"] != self.fingerprint:  # stored with another model
             raise EmbeddingMismatch(  # tell the user how to fix it
+                # refuse to mix vectors of two embedding models
                 f"MongoDB collection '{self.collection}' holds vectors from '{doc['embedding_fp']}', the current config is "
-                f"'{self.fingerprint}'. Rebuild it: python -m scripts.ingest_knowledge --force")
+                f"'{self.fingerprint}'. Rebuild it: python -m scripts.ingest_knowledge --force")  # the fix, in the error message
 
     # used by agent_api/main.py (ready); scripts/doctor.py (main)
     @property
-    def stored_fingerprint(self) -> str | None:
+    def stored_fingerprint(self) -> str | None:  # -> the embeddings that filled this collection (None when it is new)
         """Fingerprint of the stored vectors, or None for an empty collection."""
         doc = self.coll.find_one({"embedding_fp": {"$exists": True}}, {"embedding_fp": 1})  # any stored document
         return doc["embedding_fp"] if doc else None  # None when empty
@@ -113,7 +115,7 @@ class MongoVectorStore:  # tested in test_platform.py
                 fields += [{"type": "filter", "path": f"metadata.{f}"} for f in self.filter_fields]
                 # create the vectorSearch index
                 self.coll.create_search_index(SearchIndexModel(definition={"fields": fields}, name=self.index_name,
-                                                               type="vectorSearch"))
+                                                               type="vectorSearch"))  # an Atlas Vector Search index
             self._wait_queryable()  # index builds asynchronously; wait so the next search works
         self._indexes_ok = True  # remember for this process
 
@@ -135,7 +137,9 @@ class MongoVectorStore:  # tested in test_platform.py
             if len(r.vector or []) != self.dim:  # wrong size means wrong model or EMBEDDING_DIM
                 # refuse wrong-sized vectors
                 raise EmbeddingMismatch(f"vector has {len(r.vector or [])} dims, EMBEDDING_DIM is {self.dim}")
+            # one document per chunk, replaced when it already exists
             self.coll.replace_one({"_id": r.id}, {"_id": r.id, "text": r.text, "metadata": r.metadata,
+                                                  # vector stored as a plain list of floats
                                                   "embedding": [float(x) for x in r.vector],
                                                   "embedding_fp": self.fingerprint}, upsert=True)  # insert if new
         # make sure the search index exists
@@ -164,16 +168,18 @@ class MongoVectorStore:  # tested in test_platform.py
         self._check()  # query vectors must come from the same model
         mf = prefix_filter(filter)  # {"type": ...} -> {"metadata.type": ...}
         if self.mode == "atlas":  # approximate search on the HNSW index
+            # $vectorSearch: the query vector against the "embedding" field ...
             stage = {"index": self.index_name, "path": "embedding", "queryVector": [float(x) for x in vector],
                      "numCandidates": max(20 * k, 100),  # how many neighbours HNSW explores (recall vs speed)
                      "limit": k}  # how many results to return
             if mf:  # filter present
                 stage["filter"] = mf  # pre-filter inside the vector search
             pipeline = [{"$vectorSearch": stage},  # search, then shape the output
+                        # return text, metadata and the similarity score only
                         {"$project": {"text": 1, "metadata": 1, "score": {"$meta": "vectorSearchScore"}}}]
             # vectorSearchScore for cosine is (1 + cos) / 2; convert back so both backends report cosine
             return [Hit(Record(str(d["_id"]), d["text"], d.get("metadata", {})), 2 * float(d["score"]) - 1)
-                    for d in self.coll.aggregate(pipeline)]
+                    for d in self.coll.aggregate(pipeline)]  # one Hit per result
         # client mode: MongoDB filters with normal indexes, Python ranks exactly
         docs = list(self.coll.find(mf, {"text": 1, "metadata": 1, "embedding": 1}))
         if not docs:  # nothing matches the filter
@@ -186,12 +192,13 @@ class MongoVectorStore:  # tested in test_platform.py
         # best k as Hits
         return [Hit(Record(str(docs[i]["_id"]), docs[i]["text"], docs[i].get("metadata", {})), float(scores[i])) for i in top]
 
+    # -> the records with these ids, in the order asked; part of the VectorStore interface
     def get(self, ids: list[str]) -> list[Record]:
         """Fetch documents by id, in the given order."""
         docs = {d["_id"]: d for d in self.coll.find({"_id": {"$in": ids}})}  # id -> document
         # in the requested order
         return [Record(str(docs[i]["_id"]), docs[i]["text"], docs[i].get("metadata", {}), docs[i].get("embedding"))
-                for i in ids if i in docs]
+                for i in ids if i in docs]  # ids that do not exist are skipped
 
     # used by agent_api/routes.py (admin_stats, document, documents); core/graphrag.py (build_graph); core/ingest.py (ingest);
     #   core/retrieval.py (__init__); k1/agents.py (graph_context); tested in test_k1.py, test_platform.py

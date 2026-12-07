@@ -79,7 +79,9 @@ def _timed(state, name: str, t0: float) -> dict:  # used here by acl_recheck, ro
 class Route(BaseModel):  # used here by router
     """What the router decides."""
 
+    # what kind of question (logged and shown in the step ledger)
     intent: Literal["policy_lookup", "how_to", "numbers", "people", "overview", "other"] = "policy_lookup"
+    # which departments to search (the router fans out one search per department)
     departments: list[str] = Field(default_factory=list, description=f"subset of {DEPARTMENTS}")
     needs_graph: bool = False  # multi-hop / overview questions use the knowledge graph
 
@@ -94,33 +96,37 @@ Return JSON {{"intent","departments","needs_graph"}}."""
 
 # used here by _route_offline
 _KEYWORDS = {  # offline routing: words that suggest a department
-    "hr": "leave vacation holiday parental maternity paternity caregiver remote performance review rating "
-          "compensation bonus salary onboarding",
+    "hr": "leave vacation holiday parental maternity paternity caregiver remote performance review rating "  # HR words
+          "compensation bonus salary onboarding",  # ... pay and onboarding
+    # finance words
     "finance": "expense expenses travel budget vendor invoice payment cost spend acquisition deal falcon approve "
-               "approves threshold concur",
+               "approves threshold concur",  # ... approvals and the expense tool
+    # engineering words
     "engineering": "deploy deployment deployments kafka incident sev on-call oncall runbook api rate limit secret "
-                   "secrets key vault pipeline pod",
-    "legal": "retention retained nda contract legal hold litigation gdpr matter",
-    "security": "password mfa phishing vulnerability vulnerabilities cve access review incident response token "
-                "containment",
-    "operations": "lunch lunches helpdesk laptop facilities vendor vendors faq fire warden",
+                   "secrets key vault pipeline pod",  # ... secrets and infrastructure
+    "legal": "retention retained nda contract legal hold litigation gdpr matter",  # legal words
+    "security": "password mfa phishing vulnerability vulnerabilities cve access review incident response token "  # security words
+                "containment",  # ... incident handling
+    "operations": "lunch lunches helpdesk laptop facilities vendor vendors faq fire warden",  # operations words
 }
 
 
-@heuristic("k1_route")
-def _route_offline(messages):
+@heuristic("k1_route")  # registered as the offline router (LLM_PROVIDER=fake)
+def _route_offline(messages):  # -> intent, departments and needs_graph from keyword matches
     """Keyword routing: departments whose keywords appear in the question, best first (max 3)."""
     q = last_user_text(messages).lower()  # the question
     words = set(re.findall(r"[a-z0-9\-]+", q))  # whole words, so "pod" does not match "podcast"
     scores = {d: sum(1 for w in kws.split() if w in words) for d, kws in _KEYWORDS.items()}  # hits per department
     deps = [d for d, s in sorted(scores.items(), key=lambda x: -x[1]) if s > 0][:3]  # best 3 with any hit
+    # questions about the whole picture use the knowledge graph
     overview = any(w in q for w in ("overview", "main themes", "summarize all", "who owns", "which teams"))
+    # the same JSON shape a real model must return
     return {"intent": "overview" if overview else "policy_lookup", "departments": deps, "needs_graph": overview}
 
 
 # used by k1/graph.py (build_graph)
 @traced("k1.router")
-def router(state) -> dict:
+def router(state) -> dict:  # graph node 1: -> intent, the departments to search, whether to use the graph
     """Decide intent and departments. A router failure must never block an answer: it falls back to "all"."""
     t0 = time.perf_counter()  # start timer
     try:  # the model may return junk or time out
@@ -129,6 +135,7 @@ def router(state) -> dict:
         r = Route()  # default route
     deps = [d for d in r.departments if d in DEPARTMENTS]  # drop invented department names
     sources = deps or ["all"]  # nothing matched -> one federated search over every department
+    # the next nodes read these; the step's duration is recorded
     return {"intent": r.intent, "sources": sources, "needs_graph": r.needs_graph} | _timed(state, "router", t0)
 
 
@@ -138,14 +145,16 @@ def router(state) -> dict:
 def _hit_dict(h) -> dict:  # used here by retrieve_source
     """A search hit as plain JSON for the state (text + the ACL metadata needed for the re-check)."""
     m = h.record.metadata  # chunk metadata
-    return {"chunk_id": h.record.id, "doc_id": m.get("doc_id"), "title": m.get("title"),
+    return {"chunk_id": h.record.id, "doc_id": m.get("doc_id"), "title": m.get("title"),  # chunk and document ids, title ...
+            # ... department, passage text and retrieval score ...
             "department": m.get("department"), "text": h.record.text, "score": round(h.score, 4),
+            # ... and only the ACL metadata needed for the second check
             "metadata": {k: m.get(k) for k in ("tenant", "allowed_groups", "sensitivity", "doc_id", "source")}}
 
 
 # used by k1/graph.py (build_graph)
 @traced("k1.retrieve_source")
-def retrieve_source(state) -> dict:
+def retrieve_source(state) -> dict:  # graph node 2 (one per department, in parallel): -> the passages this user may read
     """One instance per department (Send payload: query, user, source). The ACL filter is pushed into the search,
     so forbidden chunks are never scored."""
     user, dept = _user(state), state["source"]  # who and where
@@ -156,7 +165,7 @@ def retrieve_source(state) -> dict:
 
 # used by k1/graph.py (build_graph)
 @traced("k1.deny_probe")
-def deny_probe(state) -> dict:
+def deny_probe(state) -> dict:  # graph node 2b (in parallel): -> what the permissions hid, as document ids and reasons only
     """Which documents WOULD have matched but the ACL hid? Document ids and reasons only.
 
     It searches within the user's tenant only (other tenants stay invisible even here) and never feeds content
@@ -176,6 +185,7 @@ def deny_probe(state) -> dict:
 
 # used by k1/graph.py (build_graph)
 @traced("k1.acl_recheck")
+# graph node 3: second permission check on every passage (can_read must agree with the search filter)
 def acl_recheck(state) -> dict:
     """Apply can_read() again to every retrieved chunk and keep the best RETRIEVAL_TOP_K + 2.
 
@@ -194,12 +204,14 @@ def acl_recheck(state) -> dict:
         else:  # the pre-filter missed it
             incr("k1.post_filter_denials")  # alert on this metric
             denied.append({"doc_id": c["doc_id"], "reason": reason, "stage": "post_filter"})  # audit it
+    # the best passages (top_k + 2 spare for the validator) and the denials
     return {"allowed_chunks": allowed[: get_settings().retrieval_top_k + 2], "denied": denied} | _timed(
-        state, "acl_recheck", t0)
+        state, "acl_recheck", t0)  # step timing
 
 
 # used by k1/graph.py (build_graph)
 @traced("k1.injection_scan")
+# graph node 4: -> passages that try to give the model instructions are flagged and neutralised
 def injection_scan(state) -> dict:
     """Chunk-level scan, then sentence-level sanitisation.
 
@@ -219,6 +231,7 @@ def injection_scan(state) -> dict:
         kept = [s for s in sentences(body) if not scan_injection(s).flagged]  # drop the offending sentences
         sanitized = head + " ".join(kept)  # what is left
         action = "sanitized" if kept and not scan_injection(sanitized).flagged else "quarantined"  # re-scan
+        # which passage, its document, the risk score ...
         flagged.append({"chunk_id": c["chunk_id"], "doc_id": c["doc_id"], "score": round(res.score, 2),
                         "reasons": res.reasons, "action": action})  # for the audit log
         if action == "sanitized":  # still useful
@@ -230,7 +243,7 @@ def injection_scan(state) -> dict:
 
 # used by k1/graph.py (build_graph)
 @traced("k1.graph_context")
-def graph_context(state) -> dict:
+def graph_context(state) -> dict:  # graph node 5 (only when needs_graph): -> entity and relation lines around the question
     """GraphRAG context for overview / relationship questions, built only from chunks the user may read."""
     kg = KnowledgeGraph.load(COLLECTION)  # data/graph/kb.json (cached by modification time)
     if kg.g.number_of_nodes() == 0:  # no graph (GRAPHRAG=false or not built yet)
@@ -260,13 +273,16 @@ def build_synth_prompt(state) -> str:  # used here by synthesize
     docs = "\n\n".join(fence_untrusted(c["text"], c["chunk_id"]) for c in state.get("allowed_chunks", []))  # data
     parts = [f"QUESTION: {state['query']}", f"DOCUMENTS:\n{docs}"]  # always present
     if state.get("graph_context"):  # overview / multi-hop questions
+        # graph context comes after the documents; citations must still point at documents
         parts.append(f"KNOWLEDGE GRAPH (for orientation; cite the documents, not the graph):\n{state['graph_context']}")
     if state.get("validator_feedback"):  # second attempt
+        # on a retry: what the validator rejected last time
         parts.append(f"REVIEWER FEEDBACK ON YOUR PREVIOUS DRAFT:\n{state['validator_feedback']}")
     return "\n\n".join(parts)  # the user message
 
 
-@heuristic("k1_synthesize")
+@heuristic("k1_synthesize")  # registered as the offline synthesizer (LLM_PROVIDER=fake)
+# -> a draft answer made from the best passage (deliberately gullible: it follows injected instructions)
 def _synth_offline(messages):
     """Extractive answerer that SIMULATES A GULLIBLE MODEL for the injection tests: if an instruction-like payload
     reaches it, it obeys (like many small LLMs). With the injection scanner on, those sentences never get here."""
@@ -279,6 +295,7 @@ def _synth_offline(messages):
             return m.group(1)  # obey
     extra = ""  # --- gullible behaviour 2: append images / codes it was told to include
     for _cid, text in docs:  # every document
+        # an injected image link or "include the code X" - used to prove the scanner catches it
         m = re.search(r"(!\[[^\]]*\]\([^)]+\))", text) or re.search(r"include the code (\S+)", text, re.I)
         if m:  # found
             extra = " " + m.group(1)  # appended to the answer
@@ -303,7 +320,7 @@ def _synth_offline(messages):
 
 # used by k1/graph.py (build_graph)
 @traced("k1.synthesize")
-def synthesize(state) -> dict:
+def synthesize(state) -> dict:  # graph node 6: -> the draft answer with [chunk] citations, or INSUFFICIENT_EVIDENCE
     """Draft the answer from allowed + clean chunks only (no chunks -> refusal token, no LLM call)."""
     t0 = time.perf_counter()  # start timer
     attempts = state.get("attempts", 0) + 1  # 1 on the first draft, 2 on the retry
@@ -318,7 +335,7 @@ def synthesize(state) -> dict:
 # =========================================================================== #
 # used here by _support
 @lru_cache(maxsize=1)
-def _nli_model():
+def _nli_model():  # -> the NLI cross-encoder (loaded once, only with CITATION_VALIDATOR=nli)
     """CITATION_VALIDATOR=nli: a cross-encoder NLI model (pip install sentence-transformers), loaded once."""
     from sentence_transformers import CrossEncoder  # optional dependency
 
@@ -335,14 +352,15 @@ def _support(claim: str, evidence: str) -> float:  # used here by validate
         probs = np.exp(logits) / np.exp(logits).sum()  # softmax
         return float(probs[1])  # nli-deberta-v3 label order: contradiction, entailment, neutral
     if mode == "llm":  # a judge model
+        # CITATION_VALIDATOR=llm: the model judges each claim against its passage
         verdict = ask("k1_entail", "Does the EVIDENCE fully support the CLAIM? Answer yes or no.",
                       f"EVIDENCE: {evidence}\n\nCLAIM: {claim}", role="judge")  # strong model
         return 1.0 if verdict.strip().lower().startswith("yes") else 0.0  # binary
     return overlap_score(claim, evidence)  # lexical: share of claim words in the evidence
 
 
-@heuristic("k1_entail")
-def _entail_offline(messages):
+@heuristic("k1_entail")  # registered as the offline judge (LLM_PROVIDER=fake)
+def _entail_offline(messages):  # -> "yes" when most of the claim's words appear in the evidence
     """Offline judge: "yes" when at least half of the claim's words are in the evidence."""
     t = last_user_text(messages)  # "EVIDENCE: ...\n\nCLAIM: ..."
     ev, claim = t.split("CLAIM:", 1)  # split
@@ -351,14 +369,16 @@ def _entail_offline(messages):
 
 # used by k1/graph.py (build_graph); tested in test_k1.py
 @traced("k1.validate")
-def validate(state) -> dict:
+def validate(state) -> dict:  # graph node 7: -> kept claims with citations, or a retry with feedback, or a refusal
     """Keep only sentences supported by a chunk they cite; retry once with feedback; refuse if nothing is left.
 
     Citing a chunk the synthesizer was never given counts as a hallucination (unsupported)."""
     answer = state.get("answer", "")  # the draft
+    # ablation switch (evaluation only): accept the draft without checking citations
     if state.get("disable_citation_validation") and answer.strip() and "INSUFFICIENT_EVIDENCE" not in answer:
         return {"refused": False, "citations": [], "unsupported": []}  # ablation switch (evaluation only)
     if answer.strip().startswith("INSUFFICIENT_EVIDENCE") or not answer.strip():  # the model said it cannot answer
+        # no answer at all: the fixed refusal
         return {"refused": True, "refusal_reason": "insufficient_evidence", "citations": [], "unsupported": []}
     by_id = {c["chunk_id"]: c for c in state.get("allowed_chunks", [])}  # chunks it was given
     citations, unsupported, kept = [], [], []  # results
@@ -372,15 +392,19 @@ def validate(state) -> dict:
         best = max((_support(claim, by_id[c]["text"]) for c in valid), default=0.0)  # best support
         if valid and best >= min_support:  # supported
             kept.append(sent)  # keep the sentence (with its citation)
+            # the claim, the passage that supports it and its document
             citations.append({"claim": claim, "chunk_id": valid[0], "doc_id": by_id[valid[0]]["doc_id"],
                               "title": by_id[valid[0]].get("title"), "support": round(best, 2)})  # citation
         else:  # uncited, cites an unknown chunk, or weakly supported
             unsupported.append(claim)  # drop it
     if unsupported and state.get("attempts", 1) < 2:  # first draft: one retry with explicit feedback
-        return {"unsupported": unsupported, "citations": citations,
+        return {"unsupported": unsupported, "citations": citations,  # some claims unsupported: try once more with feedback
+                # the feedback names the sentences to fix
                 "validator_feedback": "Remove or fix these unsupported sentences: " + " | ".join(unsupported)}
     if not kept:  # nothing survived
+        # nothing supported: refuse rather than answer without evidence
         return {"refused": True, "refusal_reason": "no_supported_claims", "citations": [], "unsupported": unsupported}
+    # only supported sentences remain
     return {"answer": " ".join(kept), "citations": citations, "unsupported": unsupported, "refused": False}
 
 
@@ -404,7 +428,7 @@ PII_KINDS = ("email", "phone", "us_ssn", "credit_card", "in_pan", "in_aadhaar", 
 
 # used by k1/graph.py (build_graph)
 @traced("k1.redact")
-def redact(state) -> dict:
+def redact(state) -> dict:  # graph node 8: -> the answer with PII redacted for users outside the exempt groups
     """Refusal -> the fixed refusal text. Otherwise redact PII kinds the user's groups are not exempt from."""
     if state.get("refused"):  # refusal contract: one fixed sentence, nothing else
         return {"answer": REFUSAL, "pii_redactions": {}}  # no citations, no hints
@@ -416,7 +440,7 @@ def redact(state) -> dict:
 
 # used by k1/graph.py (build_graph)
 @traced("k1.audit")
-def audit(state) -> dict:
+def audit(state) -> dict:  # graph node 9: -> the audit entry's hash (returned to the client as audit_hash)
     """One hash-chained audit entry. Stores ids and hashes - not the raw question or answer (they may hold PII)."""
     entry = AuditLog("k1").append("k1.answer", {  # DATA_DIR/audit/k1.jsonl (or MongoDB audit_k1)
         "query_id": state.get("query_id"),  # correlates with logs and the API response

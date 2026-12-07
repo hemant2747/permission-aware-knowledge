@@ -68,9 +68,9 @@ class BM25Index:  # used here by bm25_for and at module level
         self.avgdl = float(lens.mean()) if len(lens) else 0.0  # average length
         n = len(self.records)  # corpus size
         self.post = {t: (np.asarray(ix, dtype=np.int32), np.asarray(fs, dtype=np.float32))  # NumPy postings
-                     for t, (ix, fs) in postings.items()}
+                     for t, (ix, fs) in postings.items()}  # per term: document positions and term frequencies
         self.idf = {t: math.log(1 + (n - len(ix) + 0.5) / (len(ix) + 0.5))  # rare terms weigh more
-                    for t, (ix, _) in self.post.items()}
+                    for t, (ix, _) in self.post.items()}  # per term: inverse document frequency (rare terms count more)
         self._masks: dict[str, np.ndarray] = {}  # filter -> allowed rows
 
     def _mask(self, flt: dict) -> np.ndarray:  # used here by BM25Index.search
@@ -79,10 +79,12 @@ class BM25Index:  # used here by bm25_for and at module level
         if key not in self._masks:  # first time for this filter
             if len(self._masks) > 256:  # bound memory
                 self._masks.clear()  # start over
+            # which records pass this filter, computed once per filter and cached
             self._masks[key] = np.fromiter((match_filter(r.metadata, flt) for r in self.records), bool,
                                            len(self.records))  # evaluate once
         return self._masks[key]  # cached
 
+    # -> the k best keyword hits among the records allowed by filter
     def search(self, query: str, k: int, filter: dict | None = None) -> list[Hit]:
         """Top-k chunks by BM25 among those the filter allows."""
         scores = np.zeros(len(self.records), dtype=np.float64)  # one score per chunk
@@ -153,7 +155,7 @@ def lexical_rerank(query: str, hits: list[Hit]) -> list[Hit]:  # used here by Re
 
 # used here by cross_encoder_rerank
 @lru_cache(maxsize=1)  # the model is large: load once
-def _cross_encoder(model: str):
+def _cross_encoder(model: str):  # -> a cross-encoder reranker (loaded once, only with RERANKER=cross_encoder)
     """sentence-transformers CrossEncoder (RERANKER=cross_encoder, [hf] extra)."""
     from sentence_transformers import CrossEncoder  # imported lazily
 
@@ -202,11 +204,11 @@ class QueryVariants(BaseModel):  # used here by multi_query
 
 # used here by multi_query
 MULTI_QUERY_SYS = """Rewrite the user's question into 3 different search queries that would find the answer in a
-company knowledge base. Use synonyms and expand acronyms. Return JSON {"queries": [...]}."""
+company knowledge base. Use synonyms and expand acronyms. Return JSON {"queries": [...]}."""  # end of the multi-query prompt
 
 
-@heuristic("multi_query")
-def _mq_offline(messages):
+@heuristic("multi_query")  # offline answer for the query rewriter
+def _mq_offline(messages):  # -> the question plus a variant with acronyms expanded
     """Offline: the question itself plus its content words."""
     q = last_user_text(messages)  # the question
     kw = " ".join(t for t in q.lower().split() if t.strip("?.,") not in STOPWORDS)  # content words only
@@ -224,15 +226,16 @@ def multi_query(question: str) -> list[str]:  # used here by Retriever.retrieve
 
 # used here by hyde
 HYDE_SYS = ("Write a short passage (3-4 sentences) that would plausibly answer the question, as it might appear "
-            "in a company policy document.")
+            "in a company policy document.")  # end of the hypothetical-answer prompt
 
 
-@heuristic("hyde")
-def _hyde_offline(messages):
+@heuristic("hyde")  # offline answer for HyDE
+def _hyde_offline(messages):  # -> a hypothetical answer made from the question's words
     """Offline: the 'hypothetical document' is the question itself."""
     return last_user_text(messages)  # no invention offline
 
 
+# -> a hypothetical answer to embed instead of the question (HyDE); a library option K1's graph does not use
 def hyde(question: str) -> str:
     """Hypothetical Document Embeddings: embed a plausible answer instead of the question."""
     return ask("hyde", HYDE_SYS, question, role="small")  # a fake passage to embed
@@ -246,6 +249,7 @@ class Retriever:  # used by k1/agents.py (retrieve_source); scripts/chunking_exp
 
     # used by k1/agents.py (retrieve_source); scripts/chunking_experiment.py (_sweep); tested in test_platform.py
     def __init__(self, collection: str = "kb", *, mode: str | None = None, top_k: int | None = None,
+                 # reranker: lexical / cross_encoder / none; multi-query and MMR switches (default from the settings)
                  reranker: str | None = None, use_multi_query: bool | None = None, use_mmr: bool = True):
         s = get_settings()  # defaults come from .env
         self.store = get_store(collection)  # JSON file or MongoDB
@@ -274,8 +278,9 @@ class Retriever:  # used by k1/agents.py (retrieve_source); scripts/chunking_exp
         hits = rrf(lists) if len(lists) > 1 else (lists[0] if lists else [])  # fuse when there are several lists
         hits = hits[:k * 3]  # pool for reranking
         if self.reranker == "lexical":  # cheap coverage reranker
-            hits = lexical_rerank(query, hits)
+            hits = lexical_rerank(query, hits)  # lexical reranker: word overlap with the question
         elif self.reranker == "cross_encoder":  # strong, slower
+            # cross-encoder reranker: a model scores (question, passage) pairs
             hits = cross_encoder_rerank(query, hits, self.reranker_model)
         if self.use_mmr and k > 1:  # keep the best hit, diversify the rest
             head = hits[:1]  # the top hit stays first

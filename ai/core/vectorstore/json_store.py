@@ -75,6 +75,7 @@ class JsonVectorStore:  # tested in test_platform.py
     # used by agent_api/routes.py (_scope, admin_ingest, admin_stats); core/bootstrap.py (ingest); core/retrieval.py (bm25_for);
     #   tested in test_platform.py
     @property
+    # -> a number that grows with every write (part of the semantic cache key: new index = no old answers)
     def version(self) -> int:
         """Write counter: changes after every upsert/delete/reset (derived indexes and caches key on it)."""
         return self._version  # persisted in the manifest, so it survives restarts
@@ -88,6 +89,7 @@ class JsonVectorStore:  # tested in test_platform.py
         man = data.get("manifest", {})  # metadata block
         self._stored_fp = man.get("fingerprint")  # which embedding model built this file
         self._version = int(man.get("version", 0))  # last write version
+        # id, text, metadata and vector of every stored chunk
         self._records = [Record(r["id"], r["text"], r.get("metadata", {}), r.get("embedding"))
                          for r in data.get("records", [])]  # one Record per stored item
         self._rebuild()  # build the id index and the vector matrix
@@ -104,19 +106,21 @@ class JsonVectorStore:  # tested in test_platform.py
         """Refuse to work with vectors from a different embedding model."""
         if self._stored_fp and self._stored_fp != self.fingerprint:  # file built by another model
             raise EmbeddingMismatch(  # tell the user how to fix it
+                # refuse to mix vectors of two embedding models
                 f"{self.path.name} was built with embeddings '{self._stored_fp}' but the current config is "
-                f"'{self.fingerprint}'. Rebuild it: python -m scripts.ingest_knowledge --force")
+                f"'{self.fingerprint}'. Rebuild it: python -m scripts.ingest_knowledge --force")  # the fix, in the error message
 
     def _save(self) -> None:  # used here by JsonVectorStore.delete, JsonVectorStore.reset, JsonVectorStore.upsert
         """Write the whole collection: manifest on the first line, one record per line, atomically."""
         self._version += 1  # new version on every write
         manifest = {"collection": self.collection, "fingerprint": self.fingerprint, "dim": self.dim,  # first line of the file
-                    "count": len(self._records), "version": self._version,
-                    "updated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                    "count": len(self._records), "version": self._version,  # header: how many records, index version ...
+                    "updated": datetime.now(timezone.utc).isoformat(timespec="seconds")}  # ... and when the file was written
         # each record serialised compactly on its own line; vectors rounded to 6 decimals to keep the file small
         lines = [json.dumps({"id": r.id, "text": r.text, "metadata": r.metadata,
+                             # vectors rounded to 6 decimals: a smaller file, no effect on ranking
                              "embedding": [round(float(x), 6) for x in (r.vector or [])]}, ensure_ascii=False)
-                 for r in self._records]
+                 for r in self._records]  # one line per record
         # assemble valid JSON by hand so that the layout is one record per line (diff-friendly)
         body = '{"manifest": ' + json.dumps(manifest) + ',\n "records": [\n  ' + ",\n  ".join(lines) + "\n ]}\n"
         self.path.parent.mkdir(parents=True, exist_ok=True)  # create data/vectors/ if needed
@@ -182,12 +186,14 @@ class JsonVectorStore:  # tested in test_platform.py
         key = f"{self._version}:{json.dumps(filter, sort_keys=True, default=str)}"  # same filter, same data -> same mask
         m = self._masks.get(key)  # cached?
         if m is None or len(m) != len(self._records):  # not cached (or stale length)
+            # which records pass the filter (vector of booleans)
             m = np.fromiter((match_filter(r.metadata, filter) for r in self._records), bool, len(self._records))
             if len(self._masks) > 256:  # bound the cache (a few permission scopes x a few departments)
                 self._masks.clear()  # start over
             self._masks[key] = m  # remember
         return m  # True where the filter matches
 
+    # -> the records with these ids (unknown ids are skipped); part of the VectorStore interface
     def get(self, ids: list[str]) -> list[Record]:
         """Records for the given ids, in the given order (unknown ids are skipped)."""
         return [self._records[self._index[i]] for i in ids if i in self._index]  # skip unknown ids
@@ -208,6 +214,6 @@ class JsonVectorStore:  # tested in test_platform.py
 
     # used by agent_api/main.py (ready); scripts/doctor.py (main)
     @property
-    def stored_fingerprint(self) -> str | None:
+    def stored_fingerprint(self) -> str | None:  # -> the embeddings that built this file (None when the file is new)
         """Fingerprint written in the file (shown by /ready and scripts/doctor.py)."""
         return self._stored_fp  # None for a new collection

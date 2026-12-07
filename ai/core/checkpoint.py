@@ -68,6 +68,7 @@ def _build():  # used here by get_checkpointer
             s.data_dir.mkdir(parents=True, exist_ok=True)  # make sure data/ exists
             # check_same_thread=False: the API and the response pool use the graph from different threads;
             # timeout=30: wait for a lock held by another process (a second agent, antivirus) instead of failing at once
+            # one file for every stored graph state; usable from several threads; wait up to 30 s for a lock
             conn = sqlite3.connect(s.data_dir / "checkpoints.sqlite", check_same_thread=False, timeout=30)
             saver = SqliteSaver(conn)  # stores checkpoints in data/checkpoints.sqlite
             saver.setup()  # create tables / WAL mode now, in one thread, instead of on the first parallel request

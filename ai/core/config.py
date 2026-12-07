@@ -50,6 +50,7 @@ class Settings(BaseSettings):  # used here by get_settings; tested in test_platf
 
     # shared repo .env first, then an optional ai/.env that overrides it; unknown variables are ignored
     model_config = SettingsConfigDict(env_file=(REPO_ROOT / ".env", ROOT / ".env"), env_file_encoding="utf-8",
+                                      # settings the agent does not know (the backend's, the frontend's) are ignored, not an error
                                       extra="ignore")
 
     # ------------------------------------------------------------------ runtime
@@ -135,13 +136,15 @@ class Settings(BaseSettings):  # used here by get_settings; tested in test_platf
 
     # run by pydantic every time Settings is built
     @field_validator("data_dir", "vector_dir")  # run for these two fields after they are read
-    @classmethod
+    @classmethod  # pydantic passes the class, not an instance
+    # -> the path anchored at ai/ when it was relative (DATA_DIR=data -> ai/data)
     def _anchor_relative_paths(cls, v: Path) -> Path:
         """DATA_DIR=data works from any working directory: relative paths are relative to the ai/ folder."""
         return v if v.is_absolute() else ROOT / v  # absolute paths are kept; relative ones are anchored at ROOT
 
     # run by pydantic every time Settings is built
     @model_validator(mode="after")  # run once all fields are loaded, so fields can be checked together
+    # -> self, or a ValueError naming the missing setting (the service then refuses to start)
     def _check_provider_settings(self) -> "Settings":
         """Fail fast when a provider is selected without the settings it needs."""
         if self.llm_provider in ("openai", "anthropic") and not self.llm_api_key:  # hosted APIs need a key
@@ -160,23 +163,24 @@ class Settings(BaseSettings):  # used here by get_settings; tested in test_platf
     # ------------------------------------------------------------------ helpers
     # used by core/vectorstore/__init__.py (get_store)
     @property
-    def filter_fields(self) -> list[str]:
+    def filter_fields(self) -> list[str]:  # -> fields MongoDB filters on (used to build the $vectorSearch index)
         """MONGO_FILTER_FIELDS as a list: 'tenant,allowed_groups' -> ['tenant', 'allowed_groups']."""
         return [f.strip() for f in self.mongo_filter_fields.split(",") if f.strip()]  # trimmed, empty entries dropped
 
     # used by core/embeddings.py (get_embeddings)
     @property
-    def embedding_key(self) -> str:
+    def embedding_key(self) -> str:  # -> the API key for embeddings (EMBEDDING_API_KEY, else LLM_API_KEY)
         """The key used for embedding APIs: EMBEDDING_API_KEY if set, otherwise LLM_API_KEY."""
         return self.embedding_api_key or self.llm_api_key  # fallback to the chat key
 
     # used by core/bootstrap.py (_knowledge_files, ingest); scripts/chunking_experiment.py (_sweep)
     @property
-    def corpus_dir(self) -> Path:
+    def corpus_dir(self) -> Path:  # -> DATA_DIR/corpus: the documents to index
         """data/corpus: the Markdown documents (with ACL front matter) that are indexed."""
         return self.data_dir / "corpus"  # copied from ai/seed/corpus by core/bootstrap.py
 
-    @property
+    @property  # read like an attribute: settings.is_offline
+    # -> True when nothing calls a model service (fake LLM + hash embeddings); not used by K1 itself (kept for tools)
     def is_offline(self) -> bool:
         """True when nothing needs the network: fake model, hash embeddings, JSON vectors."""
         # all three offline
@@ -188,16 +192,23 @@ class Settings(BaseSettings):  # used here by get_settings; tested in test_platf
         """Safe summary for /ready and scripts/doctor.py. Never includes secrets (only whether a key is set)."""
         # model name to display
         model = {"fake": "heuristic", "azure_openai": self.azure_openai_deployment or self.llm_model}.get(self.llm_provider,
+                                                                                                    # the model actually answering
+                                                                                                    #   (LLM_MODEL)
                                                                                                     self.llm_model)
         emb_model = self.embedding_model if self.embedding_provider != "hash" else "feature-hash"  # hash has no model
         return {"llm": f"{self.llm_provider}:{model}",  # Azure shows the deployment name actually called
+                # provider, model and vector length of the embeddings
                 "embeddings": f"{self.embedding_provider}:{emb_model}:{self.embedding_dim}",
+                # json, or mongo with its vector mode (atlas / local)
                 "vector_backend": self.vector_backend + (f":{self.mongo_vector_mode}" if self.vector_backend == "mongo" else ""),
+                # retrieval mode + reranker, and the chunking strategy
                 "retrieval": f"{self.retrieval_mode}+{self.reranker}", "chunking": self.chunk_strategy,
+                # how citations are checked and how injections are detected
                 "citation_validator": self.citation_validator, "injection_detector": self.injection_detector,
+                # GraphRAG extractor (llm / heuristic), or False when GRAPHRAG is off; semantic cache on/off
                 "graphrag": f"{self.graphrag_extractor}" if self.graphrag else False, "semantic_cache": self.semantic_cache,
-                "checkpointer": self.checkpointer, "audit": self.audit_backend,
-                "api_key_set": bool(self.llm_api_key),
+                "checkpointer": self.checkpointer, "audit": self.audit_backend,  # where graph states and audit entries are kept
+                "api_key_set": bool(self.llm_api_key),  # only whether a key is set - never the key itself
                 "service_token_set": bool(self.agent_service_token)}  # whether the backend secret is configured
 
 
@@ -211,6 +222,6 @@ class Settings(BaseSettings):  # used here by get_settings; tested in test_platf
 #   scripts/chunking_experiment.py (_sweep); scripts/demo.py (main); scripts/doctor.py (main); tested in test_k1.py,
 #   test_platform.py
 @lru_cache(maxsize=1)  # build Settings once; later calls return the same object (cleared by core.reset_all())
-def get_settings() -> Settings:
+def get_settings() -> Settings:  # -> the one Settings object of this process (read once from env + .env; reset_all() forgets it)
     """The one way the rest of the code reads configuration."""
     return Settings()  # reads environment variables and .env, validates, returns the object

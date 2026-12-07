@@ -74,7 +74,7 @@ _CACHE_LOCK = threading.Lock()  # create once
 
 
 # used here by _cache_lookup, _cache_put, admin_cache_clear, admin_ingest; tested in test_agent_api.py
-def cache() -> SemanticCache:
+def cache() -> SemanticCache:  # -> the one semantic cache of this process (created on first use)
     """The process-wide semantic cache."""
     global _CACHE  # module-level singleton
     with _CACHE_LOCK:  # several request threads
@@ -129,15 +129,19 @@ class UserOnly(BaseModel):  # used here by document, documents
 # =========================================================================== #
 def _scope(user: User) -> str:  # used here by _cache_lookup
     """Permission scope + index version: part of every cache key."""
+    # one fingerprint per permission scope + index version + revocations: answers are only reused inside it
     return scope_fingerprint(user.tenant, user.groups, user.clearance, get_store(COLLECTION).version,
                              sorted(revoked_docs()))  # revocations change visibility without a re-index
 
 
 def _response(qid: str, out: dict, cached: bool = False) -> AskResponse:  # used here by ask, gen
     """Build the allow-listed response from a final graph state."""
+    # only the fields the API promises (doc, passage, title, the claim it supports)
     cites = [Citation(doc_id=c["doc_id"], chunk_id=c["chunk_id"], title=c.get("title"), claim=c["claim"])
              for c in out.get("citations", [])]  # supported sentences only
+    # the allow-listed response: nothing else from the graph state leaves the service
     return AskResponse(query_id=qid, answer=out.get("answer", ""), citations=cites, refused=bool(out.get("refused")),
+                       # cached flag, the audit entry's hash and the per-step timings
                        cached=cached, audit_hash=out.get("audit_hash", ""), timings=out.get("timings", {}))
 
 
@@ -152,8 +156,11 @@ def _cache_lookup(req: AskRequest) -> tuple[str, list[float], dict | None]:  # u
 def _audit_cache_hit(qid: str, req: AskRequest, hit: dict) -> str:  # used here by ask, gen
     """A cached answer is still an answer: audit it like one (ids and hashes only)."""
     entry = AuditLog("k1").append("k1.answer.cached", {  # same stream as normal answers
+        # audit ids and hashes only - never the question or answer text
         "query_id": qid, "user": req.user.id, "query_sha": sha256(req.query)[:16],
+        # which cached answer was reused, and its citations (chunk ids)
         "cached_from": hit.get("query_id"), "citations": [c["chunk_id"] for c in hit.get("citations", [])],
+        # the answer's hash, so the audit chain can prove what was served
         "refused": False, "answer_sha": sha256(hit.get("answer", ""))[:16],
     }, actor=req.user.id)  # actor = the user
     incr("k1.cache_hits")  # counter for /v1/admin/stats
@@ -168,17 +175,19 @@ def _cache_put(scope: str, qvec: list[float], resp: AskResponse) -> None:  # use
 
 # route POST /v1/ask, called by backend/app/routes.py, tested in backend/tests/conftest.py, backend/tests/test_api.py,
 #   tests/test_agent_api.py
-@router.post("/ask", response_model=AskResponse)
-def ask(req: AskRequest) -> AskResponse:
+@router.post("/ask", response_model=AskResponse)  # POST /v1/ask: one question, answered in one response (the backend's /k1/ask)
+def ask(req: AskRequest) -> AskResponse:  # -> AskResponse: answer, citations, refused flag, audit hash, timings
     """Answer a question as the given user (from the cache when the same scope asked nearly the same before)."""
     scope, qvec, hit = _cache_lookup(req)  # semantic cache first
     st = initial_state(req.user, req.query)  # new query id
     if hit:  # reuse
+        # cache hit: the stored answer with this question's id and its own audit entry
         return AskResponse(**(hit | {"query_id": st["query_id"], "audit_hash": _audit_cache_hit(st["query_id"], req, hit)}),
                            cached=True)  # fresh query id and receipt
     out = get_graph().invoke(st, {"configurable": {"thread_id": f"k1-{st['query_id']}"}})  # run the graph
     resp = _response(st["query_id"], out)  # allow-listed response
     _cache_put(scope, qvec, resp)  # remember for this scope
+    # one line per question in logs/agent.log: counts only, never the text
     log.info("ask qid=%s user=%s refused=%s citations=%d denied=%d flagged=%d", st["query_id"], req.user.id,
              resp.refused, len(resp.citations), len(out.get("denied", [])), len(out.get("flagged", [])))  # counts only
     return resp  # to the backend
@@ -190,18 +199,21 @@ def _sse(event: str, data: dict) -> str:  # used here by gen
 
 
 # route POST /v1/ask/stream, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
+# POST /v1/ask/stream: the same question as Server-Sent Events (one "step" per graph node, then "answer")
 @router.post("/ask/stream")
-def ask_stream(req: AskRequest) -> StreamingResponse:
+def ask_stream(req: AskRequest) -> StreamingResponse:  # -> text/event-stream relayed by the backend to the browser
     """Server-Sent Events: one "step" event per graph node (the UI shows "Searching documents you can access...",
     "Checking every citation..."), then one "answer" event with the same body as /v1/ask. Perceived latency drops
     even when total latency does not."""
     scope, qvec, hit = _cache_lookup(req)  # semantic cache first
 
-    def gen():
+    def gen():  # generator: yields one SSE frame at a time while the graph runs
         """Yield SSE messages while the graph runs."""
         if hit:  # cached: one step, then the answer
             qid = initial_state(req.user, req.query)["query_id"]  # new query id
+            # the first and only step of a cache hit
             yield _sse("step", {"node": "cache", "label": "Found a recent answer for your permission scope"})
+            # the cached answer, marked as cached, with this question's audit hash
             body = hit | {"query_id": qid, "audit_hash": _audit_cache_hit(qid, req, hit), "cached": True}
             yield _sse("answer", AskResponse(**body).model_dump())  # final event
             return  # done
@@ -227,13 +239,14 @@ def ask_stream(req: AskRequest) -> StreamingResponse:
 # Documents                                                                   #
 # =========================================================================== #
 # route POST /v1/documents, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
-@router.post("/documents")
-def documents(body: UserOnly) -> dict:
+@router.post("/documents")  # POST /v1/documents: the documents this user may read (the Documents page)
+def documents(body: UserOnly) -> dict:  # -> {"documents": [...]} filtered by tenant, groups, clearance and revocations
     """The documents this user may read - computed with the same acl_filter the search uses."""
     docs: dict[str, dict] = defaultdict(lambda: {"chunks": 0})  # doc_id -> summary
     for r in get_store(COLLECTION).iter_records(acl_filter(body.user)):  # visible chunks only
         m = r.metadata  # chunk metadata
         d = docs[m.get("doc_id")]  # summary row
+        # title, department and access metadata of one document (no text)
         d.update({"doc_id": m.get("doc_id"), "title": m.get("title"), "department": m.get("department"),
                   "sensitivity": m.get("sensitivity"), "source": m.get("source")})  # same for every chunk
         d["chunks"] += 1  # count chunks
@@ -242,7 +255,8 @@ def documents(body: UserOnly) -> dict:
 
 
 # route POST /v1/documents/{doc_id}, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
-@router.post("/documents/{doc_id}")
+@router.post("/documents/{doc_id}")  # POST /v1/documents/{doc_id}: one document's passages, if this user may read it
+# -> the passages; 404 when hidden or missing (the same answer for both, so nothing leaks)
 def document(doc_id: str, body: UserOnly) -> dict:
     """One document's chunks for a citation click. 404 for both "does not exist" and "not allowed"."""
     flt = {"$and": [acl_filter(body.user), {"doc_id": doc_id}]}  # the user's filter + this document
@@ -251,8 +265,8 @@ def document(doc_id: str, body: UserOnly) -> dict:
     if not recs:  # missing or not visible: the same answer either way
         raise HTTPException(404, "document not found")  # no existence leak
     m = recs[0].metadata  # document metadata
-    return {"doc_id": doc_id, "title": m.get("title"), "department": m.get("department"),
-            "sensitivity": m.get("sensitivity"), "source": m.get("source"),
+    return {"doc_id": doc_id, "title": m.get("title"), "department": m.get("department"),  # what the reader shows above the text
+            "sensitivity": m.get("sensitivity"), "source": m.get("source"),  # sensitivity label and source file
             "chunks": [{"chunk_id": r.id, "text": r.text} for r in recs]}  # the text the citations point to
 
 
@@ -266,8 +280,8 @@ class IngestRequest(BaseModel):  # used here by admin_ingest
 
 
 # route POST /v1/admin/ingest, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
-@router.post("/admin/ingest")
-def admin_ingest(req: IngestRequest | None = None) -> dict:
+@router.post("/admin/ingest")  # POST /v1/admin/ingest: re-index changed documents (or everything with force)
+def admin_ingest(req: IngestRequest | None = None) -> dict:  # -> what was indexed, skipped and removed
     """Re-index DATA_DIR/corpus (incremental: unchanged documents are skipped) and rebuild the graph."""
     from core.bootstrap import ingest  # chunk -> embed -> upsert (+ graph)
 
@@ -277,23 +291,23 @@ def admin_ingest(req: IngestRequest | None = None) -> dict:
 
 
 # route GET /v1/admin/audit/verify, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
-@router.get("/admin/audit/verify")
-def admin_verify() -> dict:
+@router.get("/admin/audit/verify")  # GET /v1/admin/audit/verify: recompute the hash chain
+def admin_verify() -> dict:  # -> {"ok": true/false, "broken_at": index of the first bad entry}
     """Recompute the hash chain; the first entry whose hash does not match tells where tampering started."""
     ok, bad = AuditLog("k1").verify()  # walk the chain
     return {"chain_ok": ok, "first_bad_seq": bad, "entries": sum(1 for _ in AuditLog("k1").entries())}  # result
 
 
 # route GET /v1/admin/audit/recent, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
-@router.get("/admin/audit/recent")
-def admin_recent(n: int = Query(20, ge=1, le=200)) -> dict:
+@router.get("/admin/audit/recent")  # GET /v1/admin/audit/recent: the newest audit entries (ids and hashes only)
+def admin_recent(n: int = Query(20, ge=1, le=200)) -> dict:  # -> {"entries": [...]} newest first, at most 200
     """Newest audit entries first (ids, hashes, denials, injection findings - never raw questions or answers)."""
     return {"entries": AuditLog("k1").tail(n)}  # newest first
 
 
 # route GET /v1/admin/stats, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
-@router.get("/admin/stats")
-def admin_stats() -> dict:
+@router.get("/admin/stats")  # GET /v1/admin/stats: numbers for the Admin page
+def admin_stats() -> dict:  # -> index, knowledge graph, cache and safety counters
     """Index, graph, cache and safety counters for the admin page."""
     from core.graphrag import KnowledgeGraph  # graph statistics
 
@@ -301,17 +315,19 @@ def admin_stats() -> dict:
     docs = {r.metadata.get("doc_id") for r in store.iter_records()}  # distinct documents
     s = get_settings()  # configuration
     graph = KnowledgeGraph.load(COLLECTION).stats() if s.graphrag else {}  # nodes, edges, communities
+    # index size: passages, documents, version, embeddings that built it
     return {"index": {"collection": COLLECTION, "chunks": store.count(), "documents": len(docs),
+                      # the store's fingerprint tells which embeddings built it
                       "version": store.version, "fingerprint": getattr(store, "stored_fingerprint", None)},
-            "graph": graph, "cache": cache().stats() | {"enabled": s.semantic_cache},
+            "graph": graph, "cache": cache().stats() | {"enabled": s.semantic_cache},  # graph statistics and cache counters
             "safety": {"post_filter_denials": COUNTERS.get("k1.post_filter_denials", 0),  # must stay 0
-                       "cache_hits": COUNTERS.get("k1.cache_hits", 0)},
+                       "cache_hits": COUNTERS.get("k1.cache_hits", 0)},  # answers served from the cache since start
             "revoked_docs": sorted(revoked_docs()), "config": s.describe()}  # plus the active setup
 
 
 # route POST /v1/admin/cache/clear, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
-@router.post("/admin/cache/clear")
-def admin_cache_clear() -> dict:
+@router.post("/admin/cache/clear")  # POST /v1/admin/cache/clear: forget every cached answer
+def admin_cache_clear() -> dict:  # -> how many entries were dropped
     """Empty the semantic cache."""
     n = cache().stats().get("entries", 0)  # how many entries there were
     cache().clear()  # drop them
@@ -337,8 +353,9 @@ def _run_eval() -> None:  # used here by admin_eval_start
 
 
 # route POST /v1/admin/eval, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
+# POST /v1/admin/eval: start the evaluation suites in a background thread (202 = accepted)
 @router.post("/admin/eval", status_code=202)
-def admin_eval_start() -> dict:
+def admin_eval_start() -> dict:  # -> {"started": true} or the run that is already going
     """Start the evaluation suites in the background (offline: about a second; a local model: minutes)."""
     with _EVAL_LOCK:  # one run at a time
         if _EVAL.get("running"):  # already running
@@ -349,8 +366,8 @@ def admin_eval_start() -> dict:
 
 
 # route GET /v1/admin/eval, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
-@router.get("/admin/eval")
-def admin_eval_status() -> dict:
+@router.get("/admin/eval")  # GET /v1/admin/eval: progress and the last report (the Admin page polls it)
+def admin_eval_status() -> dict:  # -> {"running": ..., "report": {...}}
     """Status of the background run; the last report (from this run or DATA_DIR/eval/k1_report.json)."""
     out = {k: v for k, v in _EVAL.items() if k != "report"}  # status fields
     report = _EVAL.get("report")  # this process's last report

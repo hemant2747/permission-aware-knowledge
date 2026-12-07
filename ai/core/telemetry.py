@@ -66,7 +66,7 @@ def setup_tracing() -> None:  # used by agent_api/main.py (create_app)
 
 # used here by wrapper
 @contextmanager
-def span(name: str, **attrs: Any):
+def span(name: str, **attrs: Any):  # -> a context manager timing one step (an OpenTelemetry span when tracing is on)
     """with span("name", key=value): ...  -> one trace span (if enabled) plus a recorded duration."""
     t0 = time.perf_counter()  # start time
     if _tracer is not None:  # real tracing
@@ -74,7 +74,7 @@ def span(name: str, **attrs: Any):
             for k, v in attrs.items():  # attach attributes (only simple types are allowed by OTel)
                 sp.set_attribute(k, v if isinstance(v, (str, int, float, bool)) else str(v))  # attributes on the span
             yield sp  # run the with-block inside the span
-    else:
+    else:  # tracing off: just measure the time
         yield None  # no tracing: just run the block
     LATENCIES[name].append((time.perf_counter() - t0) * 1000)  # record duration in milliseconds
     if len(LATENCIES[name]) > 5000:  # keep memory bounded: drop the oldest half
@@ -86,7 +86,7 @@ def traced(name: str) -> Callable:  # used by k1/agents.py (acl_recheck, audit, 
 
     def deco(fn: Callable) -> Callable:  # receives the function
         @functools.wraps(fn)  # keep fn's name/docstring (LangGraph and debuggers show them)
-        def wrapper(*a, **kw):
+        def wrapper(*a, **kw):  # -> the decorated function's result; its duration is recorded under the step's name
             with span(name):  # time the call
                 return fn(*a, **kw)  # call the original function
 
@@ -108,5 +108,5 @@ def latency_summary() -> dict[str, dict[str, float]]:  # used by agent_api/main.
         if xs:  # skip names without measurements
             a = np.asarray(xs)  # durations as an array
             out[name] = {"count": len(xs), "p50_ms": float(np.percentile(a, 50)),  # count and percentiles
-                         "p95_ms": float(np.percentile(a, 95)), "max_ms": float(a.max())}
+                         "p95_ms": float(np.percentile(a, 95)), "max_ms": float(a.max())}  # 95th percentile and slowest call
     return out  # summary per span name

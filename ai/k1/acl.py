@@ -64,6 +64,7 @@ def _mtime(p: Path) -> int:  # used here by revoked_docs, users
 
 # used here by revoked_docs, users
 @lru_cache(maxsize=8)
+# -> the parsed JSON file; cached per (path, modification time), so an edit is picked up at once
 def _read_json(path: str, mtime: int):
     """Parse a JSON file once per modification time (mtime is part of the cache key on purpose)."""
     return json.loads(Path(path).read_text(encoding="utf-8")) if mtime else None  # None when the file is missing

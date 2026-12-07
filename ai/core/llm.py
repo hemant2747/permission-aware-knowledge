@@ -101,17 +101,18 @@ class HeuristicChatModel(BaseChatModel):  # used here by get_chat_model
     in CI and on a plane. Model quality is measured with a real model (LLM_PROVIDER=ollama/openai/...).
     """
 
-    @property
+    @property  # LangChain reads it like an attribute
     def _llm_type(self) -> str:  # required by LangChain: a name for logging and tracing
         return "heuristic-offline"  # shown in traces
 
+    # called by LangChain for invoke(): -> the heuristic's answer as one AI message
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
         """LangChain calls this for .invoke(); we dispatch on the task header."""
         fn = HEURISTICS.get(task_of(messages))  # find the registered offline behaviour
         if fn is None:  # nothing registered for this task
             last = str(messages[-1].content) if messages else ""  # echo part of the last message
             out: Any = f"[offline model] {last[:200]}"  # echo part of the input
-        else:
+        else:  # no heuristic registered for this task: an empty JSON object (callers treat it as "no answer")
             out = fn(messages)  # run the offline behaviour
         text = out if isinstance(out, str) else json.dumps(out)  # chat models answer with text
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])  # LangChain's result shape
@@ -139,6 +140,7 @@ class HeuristicChatModel(BaseChatModel):  # used here by get_chat_model
 _MODELS: dict[tuple, BaseChatModel] = {}  # cache: one model object per configuration
 
 
+# forget cached chat models (provider or model may have changed); called by core/__init__.py reset_all()
 def reset_models() -> None:
     """Forget cached models (called by core.reset_all() after settings change)."""
     _MODELS.clear()  # empty the cache
@@ -167,41 +169,48 @@ def get_chat_model(role: str = "default", **overrides: Any) -> BaseChatModel:
     elif p == "ollama":  # local Ollama
         from langchain_ollama import ChatOllama  # imported lazily: only needed for this provider ([ollama] extra)
 
+        # Ollama on this machine (OLLAMA_BASE_URL); temperature 0 = repeatable answers
         llm = ChatOllama(model=model, base_url=s.ollama_base_url, temperature=temperature,
                          num_predict=s.llm_max_tokens,  # max tokens to generate
                          num_ctx=overrides.pop("num_ctx", 8192),  # context window; Ollama's default is small
                          keep_alive="30m",  # keep the model loaded in memory between calls
-                         **overrides)
+                         **overrides)  # per-role overrides (e.g. JSON mode for the router)
     elif p in ("openai", "openai_compatible"):  # OpenAI or an OpenAI-style server
         from langchain_openai import ChatOpenAI  # [openai] extra
 
-        llm = ChatOpenAI(model=model,
+        llm = ChatOpenAI(model=model,  # OpenAI or any OpenAI-compatible server (LM Studio, vLLM ...)
                          api_key=s.llm_api_key or "not-needed",  # local servers accept any key
                          base_url=s.llm_base_url or None,  # None = api.openai.com; a URL = local server
+                         # same limits for every provider
                          temperature=temperature, max_tokens=s.llm_max_tokens, timeout=s.llm_timeout_s,
                          max_retries=2,  # retry transient errors (429, 5xx) twice
-                         **overrides)
+                         **overrides)  # per-role overrides
     elif p == "azure_openai":  # Azure OpenAI
         from langchain_openai import AzureChatOpenAI  # [openai] extra
 
-        kwargs: dict[str, Any] = dict(azure_endpoint=s.azure_openai_endpoint,
+        kwargs: dict[str, Any] = dict(azure_endpoint=s.azure_openai_endpoint,  # Azure OpenAI: endpoint and deployment ...
+                                      # the "small" role may use its own deployment
                                       azure_deployment=(s.azure_openai_deployment if role == "default" else "")
                                       or model,  # deployment name (role models are deployments too)
+                                      # API version and the shared limits
                                       api_version=s.azure_openai_api_version, temperature=temperature,
+                                      # two retries on rate limits
                                       max_tokens=s.llm_max_tokens, timeout=s.llm_timeout_s, max_retries=2)
         if s.azure_use_entra_auth:  # managed identity / az login: no key anywhere
             from azure.identity import DefaultAzureCredential, get_bearer_token_provider  # [openai] extra includes azure-identity
 
             # the token provider fetches and refreshes Entra ID tokens for Azure OpenAI automatically
             kwargs["azure_ad_token_provider"] = get_bearer_token_provider(
+                # Entra ID token instead of an API key (az login / managed identity)
                 DefaultAzureCredential(), "https://cognitiveservices.azure.com/.default")
-        else:
+        else:  # an API key is set
             kwargs["api_key"] = s.llm_api_key  # classic API key
         llm = AzureChatOpenAI(**kwargs, **overrides)  # the Azure chat model
     elif p == "anthropic":  # Anthropic
         from langchain_anthropic import ChatAnthropic  # [anthropic] extra
 
         llm = ChatAnthropic(model=model, api_key=s.llm_api_key, temperature=temperature,  # the Anthropic chat model
+                            # Anthropic: same limits, two retries
                             max_tokens=s.llm_max_tokens, timeout=s.llm_timeout_s, max_retries=2, **overrides)
     else:  # pragma: no cover - the Literal type in config.py already rejects unknown values
         raise ValueError(f"unknown LLM_PROVIDER={p}")  # unreachable
@@ -211,6 +220,7 @@ def get_chat_model(role: str = "default", **overrides: Any) -> BaseChatModel:
 
 def task_system(task: str, system: str) -> SystemMessage:  # used here by ask, ask_json
     """Build a system message that starts with the '## task: <name>' header the offline model dispatches on."""
+    # the "## task:" line lets the offline model pick the right heuristic; real models just read the prompt
     return SystemMessage(f"## task: {task}\n{system.strip()}")
 
 

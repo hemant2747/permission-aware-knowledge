@@ -1,6 +1,10 @@
 # local venv, caches and runtime data stay out of the image
 .venv
+# Python caches
 **/__pycache__
+# pytest cache
 .pytest_cache
+# runtime data: recreated inside the container from ai/seed
 data
+# secrets: passed as environment variables instead
 .env

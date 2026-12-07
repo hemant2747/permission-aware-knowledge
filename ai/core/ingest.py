@@ -58,7 +58,7 @@ log = logging.getLogger(__name__)  # logger "core.ingest"
 
 # used here by ingest, load_corpus, parse_markdown
 @dataclass
-class Document:
+class Document:  # one markdown document: its id, text and front-matter metadata (ACL fields included)
     """One source document with its metadata (identity + ACL)."""
 
     doc_id: str  # stable id, e.g. "fin-004"
@@ -87,11 +87,13 @@ def parse_markdown(path: Path) -> Document:  # used here by load_corpus; tested 
 # used by core/bootstrap.py (ingest); scripts/chunking_experiment.py (_sweep); tested in test_platform.py
 def load_corpus(root: Path) -> list[Document]:
     """Every *.md file below root, in a stable order (README.md files are skipped)."""
+    # every .md under root except README.md, in a stable order
     return [parse_markdown(p) for p in sorted(Path(root).rglob("*.md")) if p.name.lower() != "readme.md"]
 
 
 # used by core/bootstrap.py (ingest); scripts/chunking_experiment.py (_sweep); tested in test_platform.py
 def ingest(docs: Iterable[Document], collection: str = "kb", *, strategy: str | None = None, size: int | None = None,
+           # overlap/force: chunk overlap in words; force=True re-embeds documents even when unchanged
            overlap: int | None = None, force: bool = False) -> dict[str, int]:
     """Chunk, embed and store documents; unchanged documents are skipped unless force=True."""
     s = get_settings()  # chunking settings
@@ -104,20 +106,23 @@ def ingest(docs: Iterable[Document], collection: str = "kb", *, strategy: str | 
     for doc in docs:  # each document
         stats["docs"] += 1  # count
         seen.add(doc.doc_id)  # remember
+        # content hash (text + metadata): an edited document or changed ACL gets a new hash and is re-indexed
         doc_hash = hashlib.sha256((doc.text + json.dumps(doc.metadata, sort_keys=True)).encode()).hexdigest()[:16]
         if not force and store.count({"doc_id": doc.doc_id, "doc_hash": doc_hash}) > 0:  # stored and unchanged
             stats["skipped"] += 1  # nothing to do
             continue  # next document
         store.delete({"doc_id": doc.doc_id})  # remove stale chunks of an edited document
         chunks = chunk_document(doc.text, {**doc.metadata, "doc_hash": doc_hash},  # ACL metadata is inherited
+                                # chunking from the arguments, else from the settings
                                 strategy=strategy or s.chunk_strategy, size=size or s.chunk_size,
+                                # overlap 0 is allowed, so only None falls back to the setting
                                 overlap=overlap if overlap is not None else s.chunk_overlap,
                                 embed_fn=emb.embed_documents)  # only the semantic strategy uses embed_fn
         if not chunks:  # empty document
             continue  # nothing to store
         vectors = emb.embed_documents([c.text for c in chunks])  # one vector per chunk (batched)
         records = [Record(f"{doc.doc_id}#{c.metadata['chunk_index']}", c.text, c.metadata, v)  # id "fin-004#0"
-                   for c, v in zip(chunks, vectors)]
+                   for c, v in zip(chunks, vectors)]  # one record per chunk, with its vector
         store.upsert(records)  # write
         stats["indexed"] += 1  # new or changed document
         stats["chunks"] += len(records)  # count

@@ -57,6 +57,7 @@ def main() -> int:  # entry point; returns the exit code
 
     KB = "kb"  # the K1 collection
 
+    # -> "ok: <provider> <dims> dims" when the embedding model answers with the configured vector length
     def embeddings_ok() -> str:
         """The model's vector length must equal EMBEDDING_DIM, or the stores will refuse the vectors."""
         n = len(get_embeddings().embed_query("parental leave"))  # embed a short query
@@ -66,6 +67,7 @@ def main() -> int:  # entry point; returns the exit code
 
     ok = check("chat model", lambda: ask("doctor", "Reply with the single word OK.", "ping")[:60])  # round trip to the LLM
     ok &= check("embeddings", embeddings_ok)  # embedding size check
+    # how many chunks the vector store holds and which embeddings built it
     ok &= check("vector store", lambda: f"{s.vector_backend}: {get_store(KB).count()} chunks, built with "
                 f"{get_store(KB).stored_fingerprint}, config {fingerprint()}")  # mismatch here = run ingest --force
     if s.graphrag:  # the graph is part of the index
@@ -73,16 +75,17 @@ def main() -> int:  # entry point; returns the exit code
 
         ok &= check("knowledge graph", lambda: KnowledgeGraph.load(KB).stats())  # nodes / edges / communities
 
-    def acl_ok() -> str:
+    def acl_ok() -> str:  # -> "ok" when the permissions work: the intern sees no Falcon passage, the CFO does
         """The filter must hide restricted documents on THIS backend (Mongo filters are built differently)."""
         flt = {"doc_id": "fin-004"}  # the Project Falcon memo (finance leadership + exec only)
         erin = get_store(KB).count({"$and": [acl_filter(get_user("erin")), flt]})  # intern: must be 0
         carol = get_store(KB).count({"$and": [acl_filter(get_user("carol")), flt]})  # CFO: must be > 0
         if erin != 0 or carol == 0:  # the filter does not work
+            # the failure message names who saw what
             raise AssertionError(f"erin sees {erin} fin-004 chunks (want 0), carol sees {carol} (want > 0)")
         return f"erin 0 / carol {carol} fin-004 chunks"  # detail
 
-    def ask_ok() -> str:
+    def ask_ok() -> str:  # -> "ok" when a real question is answered with a citation
         """One question end to end: retrieval, synthesis, citation validation."""
         out = ask_k1("erin", "How many days of annual leave do full-time employees get?")  # easy question
         if out.get("refused") or not out.get("citations"):  # no cited answer

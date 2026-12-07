@@ -49,16 +49,17 @@ from .acl import User, get_user  # identities
 
 # used by agent_api/routes.py (gen)
 STEP_LABELS = {  # what the UI shows while a node runs (streaming endpoint)
+    # the words the browser shows for each step while a question runs (lib/stream.ts -> StepLedger)
     "router": "Understanding the question",
-    "retrieve_source": "Searching documents you can access",
-    "deny_probe": "Recording what the permissions hid",
-    "acl_recheck": "Re-checking permissions",
-    "injection_scan": "Scanning for prompt injection",
-    "graph_context": "Reading the knowledge graph",
-    "synthesize": "Writing the answer",
-    "validate": "Checking every citation",
-    "redact": "Redacting personal data",
-    "audit": "Writing the audit record",
+    "retrieve_source": "Searching documents you can access",  # one per department searched (fan-out)
+    "deny_probe": "Recording what the permissions hid",  # what the permissions hid (ids only)
+    "acl_recheck": "Re-checking permissions",  # the second permission check on every passage
+    "injection_scan": "Scanning for prompt injection",  # passages that try to instruct the model
+    "graph_context": "Reading the knowledge graph",  # entities and relations around the question (GRAPHRAG)
+    "synthesize": "Writing the answer",  # the answer with citations
+    "validate": "Checking every citation",  # every claim must be supported by its passage
+    "redact": "Redacting personal data",  # PII redaction for users outside oncall / hr
+    "audit": "Writing the audit record",  # hash-chained audit entry
 }
 
 
@@ -159,6 +160,7 @@ def get_graph():
 def initial_state(user: User | dict, query: str, query_id: str | None = None, **flags: Any) -> K1State:
     """The input state for one question."""
     u = user.model_dump() if isinstance(user, User) else dict(user)  # plain dict in the state
+    # the state the graph starts from: new id, the question, the signed-in user's scope, no retries yet
     return {"query_id": query_id or uuid.uuid4().hex[:12], "query": query, "user": u, "attempts": 0,
             **flags}  # flags: disable_injection_scan / disable_citation_validation (evaluation only)
 

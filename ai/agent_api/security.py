@@ -38,6 +38,7 @@ _warned = False  # log the "no token" warning only once
 
 
 # used by agent_api/main.py (create_app, metrics); agent_api/routes.py
+# FastAPI dependency on every /v1 route: 401 unless X-Service-Token matches AGENT_SERVICE_TOKEN
 def require_service_token(x_service_token: str | None = Header(default=None)) -> None:
     """Allow the request only if X-Service-Token matches AGENT_SERVICE_TOKEN."""
     global _warned  # module-level flag
@@ -45,6 +46,7 @@ def require_service_token(x_service_token: str | None = Header(default=None)) ->
     if not expected:  # only possible with ENV=local (config refuses otherwise)
         if not _warned:  # first time
             # visible in logs/agent.log
+            # only possible with ENV=local (config.py refuses an empty token elsewhere)
             log.warning("AGENT_SERVICE_TOKEN is empty - accepting unauthenticated calls (ENV=local only)")
             _warned = True  # do not repeat
         return  # allowed

@@ -32,7 +32,7 @@ from typing import Any, Iterator, Protocol, runtime_checkable  # typing for the 
 #   core/vectorstore/mongo_store.py (MongoVectorStore.get, MongoVectorStore.iter_records, MongoVectorStore.search); used here by
 #   Hit, VectorStore.get, VectorStore.iter_records, VectorStore.upsert
 @dataclass
-class Record:
+class Record:  # one stored chunk: id, text, metadata (ACL fields), vector
     """One item in a collection: a document chunk with its ACL metadata."""
 
     id: str  # unique id: "<doc_id>#<chunk_index>", e.g. "hr-002#1"
@@ -44,7 +44,7 @@ class Record:
 # used by core/vectorstore/json_store.py (JsonVectorStore.search); core/vectorstore/mongo_store.py (MongoVectorStore.search); used
 #   here by VectorStore.search; tested in test_platform.py
 @dataclass
-class Hit:
+class Hit:  # one search result: the record, its score, and which search found it (dense / bm25)
     """A search result: the record and its score (cosine -1..1 for dense search; BM25, fused or reranked scores
     after core/retrieval.py - higher is always better)."""
 
@@ -54,6 +54,7 @@ class Hit:
 
 
 @runtime_checkable  # allows isinstance(obj, VectorStore) checks
+# what every store offers (JsonVectorStore, MongoVectorStore): the rest of the code only uses these methods
 class VectorStore(Protocol):
     """What every backend provides. Application code only uses these methods."""
 
@@ -130,7 +131,7 @@ def match_filter(meta: dict[str, Any], flt: dict | None) -> bool:
         elif key == "$or":  # at least one sub-filter must match
             if not any(match_filter(meta, c) for c in cond):  # no $or branch matched
                 return False  # no match
-        else:
+        else:  # a plain value: equality
             stored = meta.get(key)  # value of the field (None if absent)
             if isinstance(cond, dict) and cond and all(k.startswith("$") for k in cond):  # {"$in": [...], ...}
                 if not all(_cmp(stored, op, arg) for op, arg in cond.items()):  # an operator failed
@@ -149,6 +150,6 @@ def prefix_filter(flt: dict | None, prefix: str = "metadata.") -> dict:
     for k, v in flt.items():  # each key
         if k in ("$and", "$or"):  # recurse into logical operators
             out[k] = [prefix_filter(c, prefix) for c in v]  # rewrite the nested filters
-        else:
+        else:  # no prefix filter on this field: compare normally
             out[prefix + k] = v  # field names get the prefix; conditions stay as they are
     return out  # the MongoDB filter

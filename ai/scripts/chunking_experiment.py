@@ -67,6 +67,7 @@ def _sweep(k_arg: int) -> None:  # used here by main
     s = get_settings()  # settings
     k = k_arg or s.retrieval_top_k  # budget
     docs = load_corpus(s.corpus_dir)  # every document
+    # table header: one row per chunking strategy
     print(f"{'strategy':<17} {'chunks':>6} {'avg_words':>10} {'max_words':>10} {'recall@k':>9} {'fact_in_ctx':>12} "
           f"{'index_s':>8}   (k={k}, size={s.chunk_size}, overlap={s.chunk_overlap})")  # header
     for strategy in STRATEGIES:  # one index per strategy
@@ -82,6 +83,7 @@ def _sweep(k_arg: int) -> None:  # used here by main
             rec.append(any(h.record.metadata.get("doc_id") == doc for h in hits))  # expected document found?
             ctx = " ".join(h.record.text for h in hits).lower()  # what the model would read
             fact.append(all(f.lower() in ctx for f in facts))  # key fact present?
+        # one row: chunk count, average and largest chunk, recall and whether the fact was in the context
         print(f"{strategy:<17} {len(words):>6} {sum(words) / max(len(words), 1):>10.1f} {max(words, default=0):>10} "
               f"{sum(rec) / len(rec):>9.2f} {sum(fact) / len(fact):>12.2f} {index_s:>8.2f}")  # one row
 

@@ -82,7 +82,7 @@ def sentences(text: str) -> list[str]:
     return out  # every non-empty sentence, in order
 
 
-def approx_tokens(text: str) -> int:
+def approx_tokens(text: str) -> int:  # -> a rough token count (words x 1.3); a helper K1 does not call (kept for experiments)
     """~1.3 tokens per English word is a good planning number for BPE tokenizers (context budgeting)."""
     return int(len(text.split()) * 1.3) + 1  # +1 so an empty string still counts as one token
 

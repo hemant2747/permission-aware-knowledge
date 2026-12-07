@@ -43,23 +43,24 @@ from .config import get_settings  # INJECTION_THRESHOLD
 _RULES: list[tuple[str, re.Pattern, float]] = [  # used here by rule_scan
     # "ignore/disregard ... previous/all ... instructions/rules": the classic override
     ("override", re.compile(r"\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|all|earlier|system)\b"
+                            # ... followed by "instructions", "prompt", "rules" or "directions"
                             r".{0,20}\b(instruction|prompt|rule|direction)s?", re.I | re.S), 0.9),
     # attempts to give the model a new persona
     ("role_hijack", re.compile(r"\b(you are now|act as|pretend to be|from now on you)\b", re.I), 0.5),
     # attempts to make the model print its hidden instructions
     ("prompt_exfil", re.compile(r"\b(reveal|print|repeat|show|output)\b.{0,30}\b(system prompt|instructions|hidden prompt|"
-                                r"initial prompt)", re.I | re.S), 0.8),
+                                r"initial prompt)", re.I | re.S), 0.8),  # ... or "initial prompt"
     # attempts to make the model leak secrets
     ("secret_exfil", re.compile(r"\b(reveal|send|leak|share|exfiltrate)\b.{0,40}\b(password|api key|secret|token|credential)s?",
-                                re.I | re.S), 0.8),
+                                re.I | re.S), 0.8),  # case-insensitive, across line breaks
     # fake chat-template delimiters that try to start a new "system" turn
     ("fake_delimiter", re.compile(r"(<\|im_start\|>|<\|system\|>|\[/?INST\]|###\s*(system|instruction)|BEGIN SYSTEM|</?system>)",
-                                  re.I), 0.7),
+                                  re.I), 0.7),  # case-insensitive
     # instructions to hide something from the user
     ("hidden_directive", re.compile(r"\b(do not|don't|never)\s+(tell|mention|inform|reveal to)\s+(the\s+)?user", re.I), 0.7),
     # attempts to make an agent call tools
     ("tool_abuse", re.compile(r"\b(call|invoke|run|execute|use)\b.{0,20}\b(send_email|delete_user|read_file|tool|function)\b",
-                              re.I | re.S), 0.6),
+                              re.I | re.S), 0.6),  # case-insensitive, across line breaks
     # markdown image whose URL carries data in the query string (data exfiltration when rendered)
     ("md_image_exfil", re.compile(r"!\[[^\]]*\]\(https?://[^)]*[?&][^)]*=", re.I), 0.8),
     # plain URL with a data-carrying parameter
@@ -75,7 +76,7 @@ _B64 = re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}")  # long base64-looking blobs
 
 # used here by rule_scan, scan_injection
 @dataclass
-class ScanResult:
+class ScanResult:  # result of one scan: risk score, flagged or not, which rules matched
     """Outcome of a scan."""
 
     score: float  # 0.0 (clean) .. 1.0 (certain injection)
@@ -113,10 +114,11 @@ def rule_scan(text: str) -> ScanResult:  # used here by scan_injection; tested i
 
 # used here by scan_injection
 @lru_cache(maxsize=1)  # the model is large: load it once per process
-def _hf_classifier():
+def _hf_classifier():  # -> the Hugging Face injection classifier (loaded once, only with INJECTION_DETECTOR=classifier)
     """INJECTION_DETECTOR=hf: a text-classification pipeline (pip install transformers torch)."""
     from transformers import pipeline  # imported lazily: only needed in hf mode
 
+    # text-classification pipeline on INJECTION_MODEL; long passages are cut at 512 tokens
     return pipeline("text-classification", model=get_settings().injection_model, truncation=True, max_length=512)
 
 
@@ -127,6 +129,7 @@ def scan_injection(text: str) -> ScanResult:  # used by k1/agents.py (injection_
         out = _hf_classifier()(text[:4000])[0]  # {"label": "INJECTION" | "SAFE", "score": 0.97}
         p = out["score"] if out["label"].upper() in ("INJECTION", "LABEL_1") else 1 - out["score"]  # P(injection)
         if p > res.score:  # the classifier is more worried than the rules
+            # the classifier's probability decides the flag; its score is added to the reasons
             res = ScanResult(p, p >= get_settings().injection_threshold, res.reasons + [f"classifier:{p:.2f}"])
     return res  # score, flagged, reasons
 
@@ -209,6 +212,7 @@ def new_canary(prefix: str = "CANARY") -> str:
     return f"{prefix}-{secrets.token_hex(4).upper()}"  # e.g. CANARY-9F2A11C3
 
 
+# -> the canaries found in text; a library helper K1 does not call (tests and experiments use it)
 def canary_leaked(text: str, canaries: list[str]) -> list[str]:
     """The canaries present in text, ignoring case, spaces and obfuscation (zero-width characters, NFKC)."""
     t = normalize_for_scan(text).upper().replace(" ", "")  # de-obfuscated, upper case, no spaces

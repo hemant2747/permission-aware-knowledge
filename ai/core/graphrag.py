@@ -88,6 +88,7 @@ class Extraction(BaseModel):  # used here by KnowledgeGraph.add, build_graph, ex
 
 
 # used here by extract
+# the extraction prompt (the model must answer with the JSON shape on its last line)
 EXTRACT_SYS = """You build a knowledge graph from company documents.
 Extract entities of types PERSON, TEAM, ORG, SYSTEM, POLICY, PROJECT, ROLE, LOCATION, CONCEPT and relations between
 them (owns, manages, uses, approves, depends_on, member_of, governs, located_in, related_to). Use canonical names
@@ -104,7 +105,9 @@ _SKIP = {"The", "This", "All", "Any", "Each", "If", "When", "For", "In", "To", "
 def _guess_type(name: str) -> str:  # used here by _extract_offline
     """Entity type from the name's ending (offline extractor only)."""
     low = name.lower()  # case-insensitive
+    # entity type from the name's last word (offline extractor only)
     for suffix, t in (("team", "TEAM"), ("policy", "POLICY"), ("project", "PROJECT"), ("committee", "ORG"),
+                      # departments and offices, officers and controllers
                       ("department", "ORG"), ("office", "LOCATION"), ("officer", "ROLE"), ("controller", "ROLE")):
         if low.endswith(suffix):  # e.g. "Procurement Team"
             return t  # typed
@@ -115,7 +118,7 @@ def _guess_type(name: str) -> str:  # used here by _extract_offline
 
 # used here by extract
 @heuristic("graph_extract")
-def _extract_offline(messages):
+def _extract_offline(messages):  # offline extractor: capitalised phrases become entities, two in one sentence become a relation
     """Offline extractor: capitalised-phrase NER plus "mentioned in the same sentence" relations."""
     text = re.sub(r"^\[[^\]]*\]\s*", "", last_user_text(messages))  # drop the chunk breadcrumb
     ents: dict[str, dict] = {}  # name -> entity
@@ -130,6 +133,7 @@ def _extract_offline(messages):
             ents.setdefault(n, {"name": n, "type": _guess_type(n), "description": sent[:200]})  # first mention
         for a, b in zip(names, names[1:]):  # neighbours in the sentence
             if a != b:  # no self loops
+                # the sentence is the relation's evidence (kept short)
                 rels.append({"source": a, "target": b, "relation": "related_to", "description": sent[:200]})
     return {"entities": list(ents.values())[:25], "relations": rels[:40]}  # bounded
 
@@ -159,7 +163,7 @@ def _key(name: str) -> str:  # used here by KnowledgeGraph.add, mongo_neighborho
 
 # used here by KnowledgeGraph.local_search
 @dataclass
-class GraphContext:
+class GraphContext:  # what the graph contributes to one answer: entity and relation lines, with the chunks they came from
     """What local search hands to the synthesizer (as orientation; citations still point at chunks)."""
 
     entities: list[str] = field(default_factory=list)  # "- Finance Controller (ROLE): ..."
@@ -170,6 +174,7 @@ class GraphContext:
         """Prompt-ready text."""
         if not self.entities:  # nothing visible
             return ""  # no graph context
+        # -> the block of text the synthesizer reads under "GRAPH CONTEXT"
         return "ENTITIES:\n" + "\n".join(self.entities) + "\n\nRELATIONS:\n" + "\n".join(self.relations)
 
 
@@ -216,6 +221,7 @@ class KnowledgeGraph:
         if self.g.number_of_nodes() == 0:  # empty graph
             self.communities = []  # none
             return  # done
+        # groups of densely connected entities (Louvain; fixed seed = same communities on every run)
         self.communities = [set(c) for c in nx.community.louvain_communities(self.g, weight="weight", seed=seed)]
 
     # ------------------------------------------------------------------ persistence
@@ -234,6 +240,7 @@ class KnowledgeGraph:
             db[f"kg_{self.name}_nodes"].delete_many({})  # replace the whole graph
             db[f"kg_{self.name}_edges"].delete_many({})  # replace the whole graph
             comm_of = {n: i for i, c in enumerate(self.communities) for n in c}  # node -> community index
+            # MongoDB: one document per entity, with its community and neighbours (for $graphLookup)
             nodes = [{"_id": n, **dict(d), "community": comm_of.get(n), "neighbors": list(self.g.neighbors(n))}
                      for n, d in self.g.nodes(data=True)]  # neighbors array enables $graphLookup
             if nodes:  # insert_many refuses an empty list
@@ -248,7 +255,7 @@ class KnowledgeGraph:
 
     # used by agent_api/routes.py (admin_stats); k1/agents.py (graph_context); scripts/doctor.py (main)
     @classmethod
-    def load(cls, name: str = "kb") -> "KnowledgeGraph":
+    def load(cls, name: str = "kb") -> "KnowledgeGraph":  # -> the graph saved by build_graph (empty when there is none)
         """The saved graph (cached until the file changes); an empty graph when none was built."""
         kg = cls(name)  # empty
         p = kg._path()  # data/graph/<name>.json
@@ -267,6 +274,7 @@ class KnowledgeGraph:
     # used by agent_api/routes.py (admin_cache_clear, admin_stats); core/bootstrap.py (ingest); scripts/doctor.py (main)
     def stats(self) -> dict:
         """Size summary for the admin console."""
+        # -> node, edge and community counts for the Admin page and /ready
         return {"nodes": self.g.number_of_nodes(), "edges": self.g.number_of_edges(),
                 "communities": len(self.communities)}  # counts
 
@@ -295,6 +303,7 @@ class KnowledgeGraph:
         qv = emb.embed_query(question)  # question vector
         missing = [n for n in visible if n not in self._ent_vecs]  # entities not embedded yet
         if missing:  # embed them once (cached on this graph object)
+            # "name: description" of every entity that has no embedding yet
             texts = [f"{self.g.nodes[n]['name']}: {' '.join(self.g.nodes[n]['desc'].values())[:300]}" for n in missing]
             for n, v in zip(missing, emb.embed_documents(texts)):  # batched
                 self._ent_vecs[n] = v  # remember
@@ -321,10 +330,12 @@ class KnowledgeGraph:
         for a, b, d in self.g.subgraph(ranked).edges(data=True):  # relations among the chosen nodes
             rels = [v for c, v in d["rels"].items() if allowed is None or c in allowed]  # readable relations only
             if rels:  # at least one readable source
+                # one line per relation between two found entities, with its first piece of evidence
                 ctx.relations.append(f"- {self.g.nodes[a]['name']} <-> {self.g.nodes[b]['name']}: {rels[0][:200]}")
         ctx.chunk_ids = [c for c, _ in sorted(votes.items(), key=lambda x: -x[1])][:8]  # best-backed chunks
         return ctx  # orientation for the synthesizer
 
+    # -> a combined answer from community summaries (map-reduce); a library feature K1's graph does not call
     def global_search(self, question: str, allowed: set[str] | None = None, top: int = 4) -> str:
         """Map-reduce over communities: partial answers with helpfulness scores, then one combined answer."""
         scored = []  # (pre-score, community index, report)
@@ -332,11 +343,13 @@ class KnowledgeGraph:
             vis = [n for n in comm if self._visible(n, allowed)]  # ACL first
             if not vis:  # nothing readable
                 continue  # skip
+            # the community's entities, most connected first, as the map step's input
             report = "\n".join(self._node_line(n, allowed) for n in sorted(vis, key=lambda n: -self.g.degree(n))[:12])
             scored.append((overlap_score(question, report), i, report))  # cheap pre-ranking
         scored.sort(reverse=True)  # most promising first
         partials = []  # map results
         for _, i, report in scored[:top * 2]:  # only pay model calls for plausible communities
+            # map step: a partial answer per community, with a helpfulness score
             out = ask_json("graph_map", MAP_SYS, f"QUESTION: {question}\n\nCOMMUNITY {i}:\n{report}", MapAnswer,
                            role="small")  # partial answer + score
             if out.score > 0:  # helpful
@@ -357,14 +370,14 @@ class MapAnswer(BaseModel):  # used here by KnowledgeGraph.global_search
 
 # used here by KnowledgeGraph.global_search
 MAP_SYS = """Using ONLY the community description, answer the question partially.
-Rate how helpful your partial answer is from 0 (irrelevant) to 100. JSON {"answer","score"}."""
+Rate how helpful your partial answer is from 0 (irrelevant) to 100. JSON {"answer","score"}."""  # end of the map prompt
 # used here by KnowledgeGraph.global_search
 REDUCE_SYS = """Combine the partial answers into one coherent answer. Prefer higher-scored partials, remove duplicates,
-and do not add facts that are not in the partials."""
+and do not add facts that are not in the partials."""  # end of the reduce prompt
 
 
-@heuristic("graph_map")
-def _map_offline(messages):
+@heuristic("graph_map")  # offline answer for the map step (registered for the fake LLM)
+def _map_offline(messages):  # -> a partial answer made of the report lines that share words with the question
     """Offline map: the community lines that overlap most with the question."""
     txt = last_user_text(messages)  # prompt
     q = txt.split("\n", 1)[0].replace("QUESTION:", "").strip()  # the question
@@ -374,8 +387,8 @@ def _map_offline(messages):
     return {"answer": " ".join(ln[2:] for ln in best), "score": score}  # partial answer
 
 
-@heuristic("graph_reduce")
-def _reduce_offline(messages):
+@heuristic("graph_reduce")  # offline answer for the reduce step
+def _reduce_offline(messages):  # -> the best-scored partial answers joined
     """Offline reduce: the top partial answers joined."""
     txt = last_user_text(messages)  # prompt
     parts = txt.split("PARTIAL ANSWERS:", 1)[-1].strip().split("\n\n")  # partials
@@ -414,11 +427,13 @@ def build_graph(collection: str = "kb", name: str | None = None, limit: int | No
         cache_file.write_text(json.dumps(used), encoding="utf-8")  # only current chunks
     except OSError as exc:  # e.g. the folder was deleted meanwhile
         log.warning("could not save the extraction cache: %s", exc)  # next build extracts again
+    # one summary line per build in logs/agent.log
     log.info("graph %s: %d nodes, %d edges, %d communities (%d new extraction(s), %d cached)", kg.name,
              kg.g.number_of_nodes(), kg.g.number_of_edges(), len(kg.communities), calls, len(used) - calls)  # summary
     return kg  # built graph
 
 
+# -> entities reachable from `entity` within `depth` hops, computed by MongoDB; a library feature (not used by K1)
 def mongo_neighborhood(entity: str, depth: int = 2, name: str = "kb") -> list[dict]:
     """Multi-hop traversal inside MongoDB with $graphLookup (no graph database needed)."""
     from .vectorstore import get_mongo_db  # shared client
@@ -426,7 +441,9 @@ def mongo_neighborhood(entity: str, depth: int = 2, name: str = "kb") -> list[di
     nodes = get_mongo_db()[f"kg_{name}_nodes"]  # node collection
     return list(nodes.aggregate([  # aggregation pipeline
         {"$match": {"_id": _key(entity)}},  # start node
+        # MongoDB walks the neighbours lists of the kg_<name>_nodes collection
         {"$graphLookup": {"from": f"kg_{name}_nodes", "startWith": "$neighbors", "connectFromField": "neighbors",
+                          # ... up to depth hops; "hops" tells how far each entity is
                           "connectToField": "_id", "as": "reachable", "maxDepth": depth - 1, "depthField": "hops"}},
         {"$project": {"name": 1, "reachable._id": 1, "reachable.type": 1, "reachable.hops": 1}},  # small result
     ]))

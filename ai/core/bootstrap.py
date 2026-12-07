@@ -115,7 +115,7 @@ def _write_json(path: Path, data: dict) -> None:  # used here by ensure_data, in
 
 # used by scripts/chunking_experiment.py (_sweep); scripts/ingest_knowledge.py; used here by ensure_ready; tested in conftest.py,
 #   test_platform.py
-def ensure_data() -> list[str]:
+def ensure_data() -> list[str]:  # -> notes like "restored corpus/fin-004.md" (empty when nothing was missing)
     """Create DATA_DIR (and VECTOR_DIR, audit/) and copy seed files that are missing or outdated. Returns notes."""
     s = get_settings()  # current configuration
     data = Path(s.data_dir)  # ai/data unless DATA_DIR says otherwise
@@ -151,6 +151,7 @@ def ensure_data() -> list[str]:
 
 def _knowledge_files() -> list[Path]:  # used here by _knowledge_hash
     """The corpus documents the "kb" collection is built from, in name order."""
+    # the documents to index: every markdown file in data/corpus except its README
     return sorted(p for p in Path(get_settings().corpus_dir).rglob("*.md") if p.name.lower() != "readme.md")
 
 
@@ -198,17 +199,18 @@ def needs_ingest() -> str | None:  # used here by _problems, ensure_ready; teste
 
 
 # used by agent_api/routes.py (admin_ingest); scripts/ingest_knowledge.py; used here by ensure_ready; tested in conftest.py
-def ingest(force: bool = False) -> dict:
+def ingest(force: bool = False) -> dict:  # -> stats of the build: documents indexed / skipped / removed, chunks, graph, seconds
     """Index data/corpus/*.md (incremental unless force) and rebuild the graph. Never mixes embedding spaces."""
     from .graphrag import build_graph  # imported here: graphrag imports the LLM factory (heavier)
     from .ingest import ingest as ingest_docs  # chunk -> embed -> upsert
-    from .ingest import load_corpus
+    from .ingest import load_corpus  # imported here: the ingest code is only needed when something must be indexed
 
     s = get_settings()  # current configuration
     store = get_store(KNOWLEDGE)  # JSON file or MongoDB collection
     stored = getattr(store, "stored_fingerprint", None)  # which embeddings built the existing data
     if stored and stored != fingerprint() and not force:  # different model: adding would mix vector spaces
         # stop: re-run with --force
+        # another embedding model built this store: refuse instead of mixing vectors of different models
         raise EmbeddingMismatch(f"'{KNOWLEDGE}' was built with '{stored}', config is '{fingerprint()}'. Re-run with --force.")
     if force:  # rebuild requested
         store.reset()  # empty the collection; it adopts the current fingerprint
@@ -223,14 +225,16 @@ def ingest(force: bool = False) -> dict:
     state = _read_json(state_file)  # previous builds
     state[_ingest_key()] = _knowledge_hash()  # this build is current for these files
     _write_json(state_file, state)  # save
+    # what the caller (start-up, admin page, ingest script) reports
     return {"collection": KNOWLEDGE, "backend": s.vector_backend, **stats, "fingerprint": fingerprint(),
+            # how long embedding took, the store's size afterwards and the graph build
             "index_seconds": round(embed_s, 2), "count_in_store": store.count(), "graph": graph,
             "version": store.version}  # summary
 
 
 # used by agent_api/main.py (lifespan); k1/evaluate.py (evaluate); scripts/demo.py (main); scripts/ingest_knowledge.py; used here
 #   by heal; tested in test_agent_api.py, test_platform.py
-def ensure_ready() -> dict:
+def ensure_ready() -> dict:  # -> {"seeded": [...], "ingest": "skipped" | stats} - used at start-up and by heal()
     """Seed ai/data/ and bring the index up to date if needed - what every entry point calls first.
 
     A changed corpus or a missing graph is handled incrementally (only changed documents are re-embedded); an empty
@@ -247,7 +251,7 @@ def ensure_ready() -> dict:
 # --------------------------------------------------------------------------- while the service runs
 # used here by _seed_files
 @lru_cache(maxsize=8)  # listing the seed folder on every request would cost more than all the other checks together
-def _seed_list(seed: str, stamp: tuple) -> tuple[str, ...]:
+def _seed_list(seed: str, stamp: tuple) -> tuple[str, ...]:  # -> every file of ai/seed/ (cached until a seed file changes)
     """Seed files below `seed`; `stamp` (folder modification times) changes when files are added or removed."""
     root = Path(seed)  # ai/seed
     return tuple(sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()))  # "knowledge/x.md"
@@ -279,7 +283,7 @@ def _where() -> str:  # used here by heal
 
 
 # used by agent_api/datawatch.py (needs_repair); used here by _problems; tested in test_agent_api.py, test_platform.py
-def missing() -> list[str]:
+def missing() -> list[str]:  # -> [] when DATA_DIR is complete, else what is gone ("corpus/fin-004.md", "graph/kb.json", ...)
     """What should be in DATA_DIR but is not; [] when it is complete. Only file-exists checks - cheap enough to run
     before every request of the agent service."""
     s = get_settings()  # current configuration
@@ -356,7 +360,8 @@ def heal(deep: bool = False) -> dict | None:  # used by agent_api/datawatch.py (
             log.exception("data: could not recreate %s completely; next try in %.0f s", _where(), RETRY_SECONDS)  # trace
             return {"missing": gone, "error": f"{type(exc).__name__}: {exc}", "checkpoints_reset": new_db}  # report
         _retry_at = 0.0  # success: no waiting
-        log.info("data: %s repaired - %d file(s) from ai/seed/, index %s%s", _where(),
+        log.info("data: %s repaired - %d file(s) from ai/seed/, index %s%s", _where(),  # one summary line in logs/agent.log
+                 # "up to date" when the index did not need work
                  len(ready["seeded"]), "up to date" if ready["ingest"] == "skipped" else "updated",
                  ", new checkpoints.sqlite" if new_db else "")  # one summary line in logs/agent.log
         return {"missing": gone, **ready, "checkpoints_reset": new_db}  # what was done

@@ -52,7 +52,8 @@ log = logging.getLogger("api")  # logger "api"
 
 
 # used here by create_app
-@asynccontextmanager
+@asynccontextmanager  # start-up / shutdown hook that FastAPI runs around the service's lifetime
+# runs once: before the first request (data + index) and after the last (stop the background check)
 async def lifespan(app: FastAPI):
     """Start-up: recreate ai/data/ if needed (seed files, index, graph), compile the K1 graph once, and start the
     background check of ai/data/. Shutdown: stop that check."""
@@ -61,6 +62,7 @@ async def lifespan(app: FastAPI):
 
     try:  # a failure here (e.g. Ollama down while re-embedding) is logged; /ready then reports it
         ready = ensure_ready()  # data/ from ai/seed/ if deleted; index rebuilt if missing or outdated
+        # one line in logs/agent.log: how many seed files came back
         log.info("data ready: %d file(s) restored, index %s", len(ready["seeded"]),
                  "up to date" if ready["ingest"] == "skipped" else "rebuilt")  # visible in logs/agent.log
     except Exception:  # keep serving; readiness tells the backend we are not ready
@@ -81,10 +83,11 @@ def create_app() -> FastAPI:  # used here by  and at module level
     setup_logging(s.log_level)  # same format as uvicorn's lines
     setup_tracing()  # OpenTelemetry export if OTEL_ENDPOINT is set
     app = FastAPI(title="K1 agent service", version="0.1.0", lifespan=lifespan,  # the application object
+                  # shown in the OpenAPI page at http://127.0.0.1:8110/docs
                   description="Permission-aware knowledge assistant (LangGraph); called by the K1 backend only")
 
-    @app.middleware("http")
-    async def request_context(request: Request, call_next):
+    @app.middleware("http")  # runs for every HTTP request, before and after its route
+    async def request_context(request: Request, call_next):  # -> the route's response, with the x-request-id header added
         """Request id, timing, error safety net and access log for every request."""
         rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]  # the backend's id, or a new one
         t0 = time.perf_counter()  # start timer
@@ -95,26 +98,28 @@ def create_app() -> FastAPI:  # used here by  and at module level
         except Exception:  # never leak stack traces to callers
             log.exception("unhandled error rid=%s", rid)  # full trace goes to logs/agent.log only
             # generic error body with the request id
+            # a generic 500 body: the stack trace stays in logs/agent.log
             resp = JSONResponse({"error": "internal_error", "request_id": rid}, status_code=500)
         resp.headers["x-request-id"] = rid  # echo the id back
         incr(f"http.{resp.status_code}")  # count responses per status code
         if request.url.path not in ("/health",):  # skip the probe the start script polls
             # one access-log line per request
+            # access line in logs/agent.log: request id, method, path, status
             log.info("rid=%s %s %s %s %.1fms", rid, request.method, request.url.path, resp.status_code,
-                     (time.perf_counter() - t0) * 1000)
+                     (time.perf_counter() - t0) * 1000)  # duration in milliseconds
         return resp  # response with the x-request-id header
 
     from .routes import router  # imported here so importing agent_api.main stays cheap
 
     app.include_router(router)  # mount the /v1 routes
 
-    @app.get("/health", tags=["ops"])
-    def health() -> dict:
+    @app.get("/health", tags=["ops"])  # liveness probe: start-all.* poll it until the service is up
+    def health() -> dict:  # -> {"status": "ok", ...} as long as the process answers
         """Liveness probe: the process is running."""
         return {"status": "ok", "service": "agent"}  # process is up
 
-    @app.get("/ready", tags=["ops"])
-    def ready() -> JSONResponse:
+    @app.get("/ready", tags=["ops"])  # readiness probe: the backend's /ready forwards it (503 until the index is usable)
+    def ready() -> JSONResponse:  # -> 200 when the index is complete and built with the configured embeddings, else 503
         """Readiness probe: the index exists and matches the configured embeddings (and the graph, if on)."""
         from core.bootstrap import _graph_file  # data/graph/kb.json
 
@@ -128,14 +133,17 @@ def create_app() -> FastAPI:  # used here by  and at module level
         except Exception as exc:  # backend unreachable or misconfigured
             checks["kb"] = f"error: {exc}"  # report the error
         # ready only with chunks, matching embeddings and (if on) the graph
+        # ready = chunks indexed, same embeddings as configured, knowledge graph present (when GRAPHRAG is on)
         ok = checks.get("kb_chunks", 0) > 0 and checks.get("kb_fingerprint_ok") is True and checks.get("graph_ok", True)
         if not ok and "kb" not in checks:  # tell the operator how to fix it
             checks["hint"] = "run: python -m scripts.ingest_knowledge --force   (inside ai/)"  # rebuild the index
         # 503 tells the backend (and an orchestrator) not to send traffic
+        # the probe's answer: what was checked and with which configuration
         return JSONResponse({"ready": ok, "checks": checks, "config": s.describe()}, status_code=200 if ok else 503)
 
+    # counters for monitoring; needs the X-Service-Token like the /v1 routes
     @app.get("/metrics", tags=["ops"], dependencies=[Depends(require_service_token)])
-    def metrics() -> dict:
+    def metrics() -> dict:  # -> request counts per status, cache hits, latencies (core/telemetry.py)
         """Latency percentiles per graph node and counters (k1.post_filter_denials must stay 0)."""
         return {"latency": latency_summary(), "counters": dict(COUNTERS)}  # latency per node + counters
 

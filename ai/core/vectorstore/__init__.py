@@ -28,12 +28,12 @@ from .base import EmbeddingMismatch, Hit, Record, VectorStore, match_filter, pre
 
 # names other modules may import from core.vectorstore
 __all__ = ["get_store", "get_mongo_db", "reset_stores", "cached_stores", "Hit", "Record", "VectorStore", "EmbeddingMismatch",
-           "match_filter", "prefix_filter"]
+           "match_filter", "prefix_filter"]  # filter helpers (shared by both stores and by the BM25 index)
 
 
 # used here by get_mongo_db, get_store, reset_stores
 @lru_cache(maxsize=1)  # a MongoClient holds a connection pool: create it once
-def _client():
+def _client():  # -> the one MongoClient of this process (MONGO_URI; created on first use)
     from .mongo_store import mongo_client  # imported lazily so the JSON mode never needs pymongo
 
     return mongo_client(get_settings().mongo_uri)  # client for MONGO_URI
@@ -60,10 +60,12 @@ def get_store(collection: str) -> VectorStore:
         from .json_store import JsonVectorStore  # imported only when needed
 
         store: VectorStore = JsonVectorStore(collection, s.vector_dir, fingerprint(), s.embedding_dim)  # file-backed
-    else:
+    else:  # VECTOR_BACKEND=mongo
         from .mongo_store import MongoVectorStore  # imported only when needed
 
+        # one collection per name in MONGO_DB, tagged with the embeddings that fill it
         store = MongoVectorStore(collection, client=_client(), db=s.mongo_db, fingerprint=fingerprint(),
+                                 # vector length, Atlas or local search, and the name of the search index
                                  dim=s.embedding_dim, mode=s.mongo_vector_mode, index_name=s.mongo_vector_index,
                                  filter_fields=s.filter_fields)  # MongoDB-backed
     _STORES[collection] = store  # cache it

@@ -10,6 +10,7 @@
  *               calls are logged by our proxy (app/api/[...path]/route.ts) instead, so they are not doubled;
  *               browser warnings and errors are forwarded to the terminal (and so to the log file).
  * Used by : next dev / next build / next start (npm run dev|build|start).
+ * Outcome : the configuration object Next.js reads at dev / build / start time.
  */
 import type { NextConfig } from "next";
 

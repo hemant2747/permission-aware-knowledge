@@ -27,6 +27,9 @@
            .\stop-all.ps1                      stop everything
            If scripts are blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
+ Used by : you in PowerShell (.\start-all.ps1), tasks.ps1 start; stop-all.ps1 is its counterpart.
+ Outcome : agent, backend and frontend running in hidden windows, pids in .run\, logs in logs\; exit code 0 when
+           every service asked for answers its health URL, 1 (with the reason) otherwise.
  Needs   : Python 3.10+ (python.org installer or the py launcher), Node.js 20.9+, Ollama when .env selects it.
  Note    : this script was written to mirror start-all.sh line by line; start-all.sh is the one exercised
            end-to-end in CI. If something here misbehaves, run .\start-all.sh from Git Bash instead.

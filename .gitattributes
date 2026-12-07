@@ -1,3 +1,9 @@
+# =============================================================================
+# .gitattributes - how git stores text and binary files
+# Purpose : the same line endings on every OS, and no text conversion of binary files.
+# Used by : git (checkout, commit, diff) in this repository.
+# Outcome : LF line endings in the working tree everywhere; icons and fonts stored byte for byte.
+# =============================================================================
 # Normalise line endings: store and check out text files with LF on every OS
 # (Python, PowerShell, YAML and JSON all read LF fine on Windows).
 * text=auto eol=lf

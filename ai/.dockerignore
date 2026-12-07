@@ -1,3 +1,8 @@
+# =============================================================================
+# ai/.dockerignore - files docker build must not send into the agent service image (ai/Dockerfile)
+# Used by : docker build ./ai (docker-compose.yml: docker compose --profile app up --build).
+# Outcome : smaller, faster builds; no secrets, caches or local runtime data inside the image.
+# =============================================================================
 # local venv, caches and runtime data stay out of the image
 .venv
 # Python caches

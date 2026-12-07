@@ -1,3 +1,8 @@
+# =============================================================================
+# backend/.dockerignore - files docker build must not send into the backend image (backend/Dockerfile)
+# Used by : docker build ./backend (docker-compose.yml: docker compose --profile app up --build).
+# Outcome : smaller, faster builds; no secrets, caches or local runtime data inside the image.
+# =============================================================================
 # local venv and caches stay out of the image
 .venv
 # Python caches

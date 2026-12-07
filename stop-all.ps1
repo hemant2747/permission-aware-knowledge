@@ -10,6 +10,7 @@
            listens on AGENT_PORT / BACKEND_PORT / FRONTEND_PORT is stopped ONLY if it is that K1 service of THIS
            repository (its command line names the service, and it or one of its parent processes runs from this
            folder). Another program on the port is left alone and reported.
+ Outcome : each K1 service ended with its process tree; a "stopped" line in its log; pid files removed.
  Usage   : .\stop-all.ps1                 stop everything
            .\stop-all.ps1 frontend        stop only some services
            .\stop-all.ps1 -ByPortOnly agent   only the port search (stop-all.sh uses this under Git Bash)

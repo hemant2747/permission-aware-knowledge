@@ -1,5 +1,7 @@
 # =============================================================================
 # .gitignore - files git must never commit (one file for all three services)
+# Used by : git (status, add, commit) in this repository.
+# Outcome : secrets, generated folders and build output are never committed.
 # =============================================================================
 
 # local configuration and secrets (.env holds API keys and the service token) - but keep the example

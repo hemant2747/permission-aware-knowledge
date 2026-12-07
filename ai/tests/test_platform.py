@@ -38,6 +38,12 @@ Covers
     core/config.py, core/llm.py, core/embeddings.py, core/chunking.py, core/ingest.py, core/retrieval.py,
     core/cache.py, core/graphrag.py, core/guardrails.py, core/audit.py, core/vectorstore/*, core/bootstrap.py,
     core/checkpoint.py.
+
+Used by
+    pytest (cd ai && pytest -q), make test-ai / .\tasks.ps1 test, CI job "ai".
+
+Outcome
+    one pass/fail per test; any failure fails the CI job.
 """
 import json  # inspect files written by the stores
 import shutil  # delete a data dir like the user would

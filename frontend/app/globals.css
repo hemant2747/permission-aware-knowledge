@@ -15,7 +15,7 @@
  * Used by : app/layout.tsx (imported once for every page).
  */
 
-:root {
+:root { /* design tokens: every colour, size and space below is one of these */
   /* colour */
   --ink: #1f2b28; /* text */
   --paper: #edf0ec; /* page background: sage-grey archival board */
@@ -31,626 +31,627 @@
   --s2: #9a5a12; /* sensitivity 2 confidential */
   --s3: #9a2238; /* sensitivity 3 restricted */
   --bad: #9a2238; /* failures (shares the restricted red: both mean "stop") */
-  --bad-wash: #f6e6e8;
+  --bad-wash: #f6e6e8; /* background of error notices */
   --good: #2f6b4f; /* passed checks */
-  --good-wash: #e3efe7;
+  --good-wash: #e3efe7; /* background of success notices */
 
   /* type: Source Serif 4 for reading, Public Sans for the interface. Scale 13 / 15 / 17 / 21 / 27 / 36 px */
-  --serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
-  --sans: "Public Sans Variable", "Public Sans", system-ui, sans-serif;
-  --t-xs: 0.8125rem;
-  --t-sm: 0.9375rem;
-  --t-md: 1.0625rem;
-  --t-lg: 1.3125rem;
-  --t-xl: 1.6875rem;
-  --t-2xl: 2.25rem;
+  --serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif; /* reading face: answers, documents, headings */
+  --sans: "Public Sans Variable", "Public Sans", system-ui, sans-serif; /* interface face: navigation, labels, tables */
+  --t-xs: 0.8125rem; /* 13 px: metadata, small print */
+  --t-sm: 0.9375rem; /* 15 px: interface text */
+  --t-md: 1.0625rem; /* 17 px: answers and introductions */
+  --t-lg: 1.3125rem; /* 21 px: section titles, the product name */
+  --t-xl: 1.6875rem; /* 27 px: large numbers */
+  --t-2xl: 2.25rem; /* 36 px: page titles */
 
   /* space: 4px grid */
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 16px;
-  --s-5: 24px;
-  --s-6: 32px;
-  --s-7: 48px;
+  --s-1: 4px; /* 4 px */
+  --s-2: 8px; /* 8 px */
+  --s-3: 12px; /* 12 px */
+  --s-4: 16px; /* 16 px */
+  --s-5: 24px; /* 24 px */
+  --s-6: 32px; /* 32 px */
+  --s-7: 48px; /* 48 px */
 
   --radius: 3px; /* controls only; sheets are square */
   --measure: 66ch; /* longest reading line of serif text */
 }
 
-* {
-  box-sizing: border-box;
+* { /* every element */
+  box-sizing: border-box; /* width and height include padding and border */
 }
 
-html,
-body {
-  margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: var(--t-sm);
-  line-height: 1.55;
-  -webkit-font-smoothing: antialiased;
+html, /* the page ... */
+body { /* ... and its body */
+  margin: 0; /* no default margin */
+  background: var(--paper); /* sage-grey paper */
+  color: var(--ink); /* ink-coloured text */
+  font-family: var(--sans); /* interface face by default */
+  font-size: var(--t-sm); /* 15 px */
+  line-height: 1.55; /* comfortable reading rhythm */
+  -webkit-font-smoothing: antialiased; /* smoother text on macOS */
   font-variant-numeric: tabular-nums; /* counts and times line up */
 }
 
-a {
-  color: var(--pine);
-  text-underline-offset: 2px;
+a { /* links */
+  color: var(--pine); /* pine green */
+  text-underline-offset: 2px; /* underline a little below the text */
 }
 
-a:hover {
-  color: var(--pine-ink);
+a:hover { /* links on hover */
+  color: var(--pine-ink); /* darker pine */
 }
 
-:focus-visible {
-  outline: 3px solid var(--pine);
-  outline-offset: 2px;
+:focus-visible { /* keyboard focus on any element */
+  outline: 3px solid var(--pine); /* a clear 3 px pine ring */
+  outline-offset: 2px; /* drawn just outside the element */
 }
 
 /* ------------------------------------------------------------------ top bar */
 .topbar { /* used by AppShell.tsx */
-  background: var(--sheet);
-  border-bottom: 1px solid var(--rule);
+  background: var(--sheet); /* white bar across the top */
+  border-bottom: 1px solid var(--rule); /* hairline under it */
 }
 
 .topbar-inner { /* used by AppShell.tsx */
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: var(--s-3) var(--s-5);
-  display: flex;
-  align-items: center;
-  gap: var(--s-5);
-  flex-wrap: wrap;
+  max-width: 1160px; /* content width, centred */
+  margin: 0 auto; /* centred */
+  padding: var(--s-3) var(--s-5); /* inner spacing */
+  display: flex; /* brand, navigation, user in one row */
+  align-items: center; /* vertically centred */
+  gap: var(--s-5); /* space between them */
+  flex-wrap: wrap; /* wraps on narrow screens */
 }
 
 .brand { /* used by AppShell.tsx */
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-family: var(--serif);
-  font-size: var(--t-lg);
-  font-weight: 600;
-  color: var(--ink);
-  text-decoration: none;
-  letter-spacing: -0.01em;
+  display: inline-flex; /* mark + name side by side */
+  align-items: center; /* vertically centred */
+  gap: var(--s-2); /* space between mark and name */
+  font-family: var(--serif); /* the reading face */
+  font-size: var(--t-lg); /* 21 px */
+  font-weight: 600; /* semi-bold */
+  color: var(--ink); /* ink, not link colour */
+  text-decoration: none; /* no underline */
+  letter-spacing: -0.01em; /* slightly tighter letters at this size */
 }
 
 .brand-mark { /* used by AppShell.tsx */
-  width: 26px;
-  height: 26px;
-  color: var(--pine);
+  width: 26px; /* 26 px square */
+  height: 26px; /* 26 px square */
+  color: var(--pine); /* pine strokes (the SVG uses currentColor) */
 }
 
 .nav { /* used by AppShell.tsx */
-  display: flex;
-  gap: var(--s-1);
-  flex-wrap: wrap;
+  display: flex; /* links in a row */
+  gap: var(--s-1); /* small gaps */
+  flex-wrap: wrap; /* wraps on narrow screens */
 }
 
 .nav-link { /* used by AppShell.tsx */
-  padding: var(--s-1) var(--s-3);
-  border-radius: var(--radius);
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 500;
+  padding: var(--s-1) var(--s-3); /* clickable area around the word */
+  border-radius: var(--radius); /* slightly rounded */
+  color: var(--ink); /* ink, not link colour */
+  text-decoration: none; /* no underline */
+  font-weight: 500; /* medium weight */
 }
 
 .nav-link:hover { /* used by AppShell.tsx */
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--paper); /* paper-coloured background on hover */
+  color: var(--ink); /* stays ink-coloured */
 }
 
 .nav-link[aria-current="page"] { /* used by AppShell.tsx */
-  background: var(--pine-wash);
-  color: var(--pine-ink);
-  font-weight: 650;
+  background: var(--pine-wash); /* the current page: pale pine background */
+  color: var(--pine-ink); /* dark pine text */
+  font-weight: 650; /* bolder */
 }
 
 .whoami { /* used by AppShell.tsx */
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  color: var(--muted);
-  font-size: var(--t-xs);
+  margin-left: auto; /* pushed to the right end of the bar */
+  display: flex; /* name, title and sign-out in a row */
+  align-items: center; /* vertically centred */
+  gap: var(--s-3); /* space between them */
+  color: var(--muted); /* secondary colour */
+  font-size: var(--t-xs); /* 13 px */
 }
 
 .whoami-name { /* used by AppShell.tsx */
-  color: var(--ink);
-  font-weight: 650;
-  font-size: var(--t-sm);
+  color: var(--ink); /* the name in ink */
+  font-weight: 650; /* bold */
+  font-size: var(--t-sm); /* 15 px */
 }
 
 /* ------------------------------------------------------------------ page frame */
 .page { /* used by AppShell.tsx, Protected.tsx, not-found.tsx */
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: var(--s-6) var(--s-5) var(--s-7);
+  max-width: 1160px; /* content width, centred */
+  margin: 0 auto; /* centred */
+  padding: var(--s-6) var(--s-5) var(--s-7); /* top, sides, bottom spacing */
 }
 
 .page-head { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: var(--s-4);
-  flex-wrap: wrap;
-  margin-bottom: var(--s-5);
+  display: flex; /* title on the left, buttons on the right */
+  justify-content: space-between; /* pushed apart */
+  align-items: flex-end; /* aligned on the bottom line */
+  gap: var(--s-4); /* space between them */
+  flex-wrap: wrap; /* wraps on narrow screens */
+  margin-bottom: var(--s-5); /* space before the content */
 }
 
 .page-title { /* used by AdminConsole.tsx, DocumentReader.tsx, DocumentRegister.tsx, SystemStatus.tsx, page.tsx */
-  font-family: var(--serif);
-  font-size: var(--t-2xl);
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
-  margin: 0 0 var(--s-2);
+  font-family: var(--serif); /* the reading face */
+  font-size: var(--t-2xl); /* 36 px */
+  font-weight: 600; /* semi-bold */
+  line-height: 1.15; /* tight lines for a large title */
+  letter-spacing: -0.015em; /* slightly tighter letters */
+  margin: 0 0 var(--s-2); /* small space below */
 }
 
 .page-lede { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx, page.tsx */
-  margin: 0;
-  max-width: var(--measure);
-  color: var(--muted);
-  font-size: var(--t-md);
+  margin: 0; /* no default margin */
+  max-width: var(--measure); /* never wider than a comfortable reading line */
+  color: var(--muted); /* secondary colour */
+  font-size: var(--t-md); /* 17 px */
 }
 
 .section-title { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
-  font-family: var(--serif);
-  font-size: var(--t-lg);
-  font-weight: 600;
-  margin: 0 0 var(--s-3);
+  font-family: var(--serif); /* the reading face */
+  font-size: var(--t-lg); /* 21 px */
+  font-weight: 600; /* semi-bold */
+  margin: 0 0 var(--s-3); /* space below */
 }
 
 .block { /* used by AdminConsole.tsx, SystemStatus.tsx */
-  margin-top: var(--s-6);
+  margin-top: var(--s-6); /* space above a new block */
 }
 
 .muted { /* used by AdminConsole.tsx, AnswerView.tsx, DocumentReader.tsx, DocumentRegister.tsx, Protected.tsx +3 */
-  color: var(--muted);
+  color: var(--muted); /* secondary text colour */
 }
 
 .small { /* used by DocumentReader.tsx, page.tsx */
-  font-size: var(--t-xs);
+  font-size: var(--t-xs); /* 13 px */
 }
 
 /* ------------------------------------------------------------------ buttons */
 .button-primary { /* used by AdminConsole.tsx, AskDesk.tsx */
-  font: inherit;
-  font-weight: 650;
-  padding: var(--s-2) var(--s-5);
-  border: 1px solid var(--pine);
-  border-radius: var(--radius);
-  background: var(--pine);
-  color: #fff;
-  cursor: pointer;
+  font: inherit; /* the page's font, not the browser's button font */
+  font-weight: 650; /* bold */
+  padding: var(--s-2) var(--s-5); /* comfortable click area */
+  border: 1px solid var(--pine); /* pine border */
+  border-radius: var(--radius); /* slightly rounded */
+  background: var(--pine); /* filled pine */
+  color: #fff; /* white text */
+  cursor: pointer; /* hand cursor */
 }
 
 .button-primary:hover { /* used by AdminConsole.tsx, AskDesk.tsx */
-  background: var(--pine-ink);
-  border-color: var(--pine-ink);
+  background: var(--pine-ink); /* darker on hover */
+  border-color: var(--pine-ink); /* border too */
 }
 
 .button-primary:disabled { /* used by AdminConsole.tsx, AskDesk.tsx */
-  opacity: 0.55;
-  cursor: progress;
+  opacity: 0.55; /* faded while disabled */
+  cursor: progress; /* busy cursor */
 }
 
 .button-quiet { /* used by AdminConsole.tsx, AppShell.tsx, DocumentRegister.tsx, SystemStatus.tsx */
-  font: inherit;
-  padding: var(--s-1) var(--s-3);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--sheet);
-  color: var(--ink);
-  cursor: pointer;
+  font: inherit; /* the page's font */
+  padding: var(--s-1) var(--s-3); /* smaller than the primary button */
+  border: 1px solid var(--rule); /* hairline border */
+  border-radius: var(--radius); /* slightly rounded */
+  background: var(--sheet); /* white */
+  color: var(--ink); /* ink text */
+  cursor: pointer; /* hand cursor */
 }
 
 .button-quiet:hover { /* used by AdminConsole.tsx, AppShell.tsx, DocumentRegister.tsx, SystemStatus.tsx */
-  border-color: var(--pine);
-  color: var(--pine-ink);
+  border-color: var(--pine); /* pine border on hover */
+  color: var(--pine-ink); /* dark pine text */
 }
 
 .button-quiet:disabled { /* used by AdminConsole.tsx, AppShell.tsx, DocumentRegister.tsx, SystemStatus.tsx */
-  opacity: 0.55;
-  cursor: progress;
+  opacity: 0.55; /* faded while disabled */
+  cursor: progress; /* busy cursor */
 }
 
 .button-row { /* used by AdminConsole.tsx */
-  display: flex;
-  gap: var(--s-2);
-  flex-wrap: wrap;
-  align-items: center;
+  display: flex; /* buttons in a row */
+  gap: var(--s-2); /* small gaps */
+  flex-wrap: wrap; /* wraps on narrow screens */
+  align-items: center; /* vertically centred */
 }
 
 /* ------------------------------------------------------------------ notices */
 .notice { /* used by AdminConsole.tsx, AskDesk.tsx, DocumentReader.tsx, DocumentRegister.tsx, SystemStatus.tsx +1 */
-  margin: 0 0 var(--s-4);
-  padding: var(--s-3) var(--s-4);
-  border-left: 4px solid var(--pine);
-  background: var(--sheet);
-  max-width: 80ch;
+  margin: 0 0 var(--s-4); /* space below */
+  padding: var(--s-3) var(--s-4); /* inner spacing */
+  border-left: 4px solid var(--pine); /* pine bar on the left */
+  background: var(--sheet); /* white */
+  max-width: 80ch; /* readable width */
 }
 
 .notice-error { /* used by AdminConsole.tsx, AskDesk.tsx, DocumentReader.tsx, DocumentRegister.tsx, SystemStatus.tsx +1 */
-  border-left-color: var(--bad);
-  background: var(--bad-wash);
+  border-left-color: var(--bad); /* red bar for errors */
+  background: var(--bad-wash); /* pale red background */
 }
 
 .notice-ok { /* used by AdminConsole.tsx */
-  border-left-color: var(--good);
-  background: var(--good-wash);
+  border-left-color: var(--good); /* green bar for success */
+  background: var(--good-wash); /* pale green background */
 }
 
 .empty { /* used by AdminConsole.tsx, DocumentReader.tsx, DocumentRegister.tsx, not-found.tsx */
-  padding: var(--s-6) var(--s-5);
-  background: var(--sheet);
-  border: 1px dashed var(--rule);
-  max-width: 80ch;
+  padding: var(--s-6) var(--s-5); /* generous padding */
+  background: var(--sheet); /* white */
+  border: 1px dashed var(--rule); /* dashed outline: "nothing here yet" */
+  max-width: 80ch; /* readable width */
 }
 
 /* ------------------------------------------------------------------ scope: the permission scope of every answer */
 .scope { /* used by ScopeLine.tsx */
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-5);
-  padding: var(--s-3) 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
-  margin-bottom: var(--s-5);
+  display: flex; /* who, company, groups, clearance in one line */
+  flex-wrap: wrap; /* wraps on narrow screens */
+  align-items: center; /* vertically centred */
+  gap: var(--s-2) var(--s-5); /* row gap, column gap */
+  padding: var(--s-3) 0; /* space above and below */
+  border-top: 1px solid var(--rule); /* hairline above */
+  border-bottom: 1px solid var(--rule); /* hairline below */
+  margin-bottom: var(--s-5); /* space before the question box */
 }
 
 .scope-who { /* used by ScopeLine.tsx */
-  font-weight: 650;
+  font-weight: 650; /* the person's name in bold */
 }
 
 .scope-part { /* used by ScopeLine.tsx */
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  color: var(--muted);
+  display: inline-flex; /* label + value side by side */
+  align-items: center; /* vertically centred */
+  gap: var(--s-2); /* small gap */
+  color: var(--muted); /* labels in the secondary colour */
 }
 
 .scope-value { /* used by ScopeLine.tsx */
-  color: var(--ink);
+  color: var(--ink); /* values in ink */
 }
 
 /* clearance: four ticks, filled up to the user's level */
 .ticks { /* used by Marks.tsx */
-  display: inline-flex;
-  gap: 3px;
-  vertical-align: middle;
+  display: inline-flex; /* four ticks in a row */
+  gap: 3px; /* 3 px apart */
+  vertical-align: middle; /* aligned with the text */
 }
 
 .tick { /* used by Marks.tsx */
-  width: 9px;
-  height: 14px;
-  border: 1px solid var(--muted);
-  background: transparent;
+  width: 9px; /* one tick: narrow ... */
+  height: 14px; /* ... and tall */
+  border: 1px solid var(--muted); /* outlined */
+  background: transparent; /* empty */
 }
 
 .tick-on { /* used by Marks.tsx */
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--ink); /* filled up to the clearance level */
+  border-color: var(--ink); /* border in the same colour */
 }
 
 /* sensitivity: a small square in the level's colour + its name (colour is never the only signal) */
 .sens { /* used by Marks.tsx */
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--t-xs);
-  font-weight: 600;
-  white-space: nowrap;
+  display: inline-flex; /* dot + label side by side */
+  align-items: center; /* vertically centred */
+  gap: 6px; /* gap between dot and label */
+  font-size: var(--t-xs); /* 13 px */
+  font-weight: 600; /* semi-bold */
+  white-space: nowrap; /* never wraps */
 }
 
 .sens-dot { /* used by Marks.tsx */
-  width: 9px;
-  height: 9px;
-  flex: none;
+  width: 9px; /* a 9 px dot ... */
+  height: 9px; /* ... round (border-radius in the rule above) */
+  flex: none; /* never shrinks */
 }
 
 .sens-0 { /* no component uses it directly */
-  color: var(--s0);
+  color: var(--s0); /* public: green */
 }
 
 .sens-1 { /* no component uses it directly */
-  color: var(--s1);
+  color: var(--s1); /* internal: blue */
 }
 
 .sens-2 { /* no component uses it directly */
-  color: var(--s2);
+  color: var(--s2); /* confidential: amber */
 }
 
 .sens-3 { /* no component uses it directly */
-  color: var(--s3);
+  color: var(--s3); /* restricted: red */
 }
 
 /* ------------------------------------------------------------------ asking */
 .ask { /* used by AskDesk.tsx */
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--s-3);
-  align-items: end;
-  max-width: 880px;
+  display: grid; /* text box + button in a grid */
+  grid-template-columns: minmax(0, 1fr) auto; /* the box takes the space, the button its own width */
+  gap: var(--s-3); /* space between them */
+  align-items: end; /* button aligned with the box's bottom */
+  max-width: 880px; /* not wider than 880 px */
 }
 
 .ask-label { /* used by AskDesk.tsx */
-  grid-column: 1 / -1;
-  font-family: var(--serif);
-  font-size: var(--t-xl);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  grid-column: 1 / -1; /* the label spans both columns */
+  font-family: var(--serif); /* the reading face */
+  font-size: var(--t-xl); /* 27 px: the question is the page's main action */
+  font-weight: 600; /* semi-bold */
+  letter-spacing: -0.01em; /* slightly tighter letters */
 }
 
 .ask-input { /* used by AskDesk.tsx */
-  font: inherit;
-  font-family: var(--serif);
-  font-size: var(--t-lg);
-  line-height: 1.4;
-  padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--rule);
-  border-bottom: 2px solid var(--ink);
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--sheet);
-  color: var(--ink);
-  resize: vertical;
-  min-height: 3.2em;
-  width: 100%;
+  font: inherit; /* the page's font, not the browser's */
+  font-family: var(--serif); /* the question is typed in the reading face */
+  font-size: var(--t-lg); /* 21 px */
+  line-height: 1.4; /* line height for two lines */
+  padding: var(--s-3) var(--s-4); /* inner spacing */
+  border: 1px solid var(--rule); /* hairline outline */
+  border-bottom: 2px solid var(--ink); /* a heavier underline, like a form to fill in */
+  border-radius: var(--radius) var(--radius) 0 0; /* rounded top corners only */
+  background: var(--sheet); /* white */
+  color: var(--ink); /* ink text */
+  resize: vertical; /* can be made taller, not wider */
+  min-height: 3.2em; /* at least two lines */
+  width: 100%; /* full column width */
 }
 
 .ask-input::placeholder { /* used by AskDesk.tsx */
-  color: var(--muted);
-  opacity: 0.8;
+  color: var(--muted); /* example text in the secondary colour */
+  opacity: 0.8; /* a little lighter */
 }
 
 .ask-input:focus-visible { /* used by AskDesk.tsx */
-  outline: none;
-  border-bottom-color: var(--pine);
-  box-shadow: 0 2px 0 0 var(--pine);
+  outline: none; /* no ring around the whole box ... */
+  border-bottom-color: var(--pine); /* ... the underline turns pine instead */
+  box-shadow: 0 2px 0 0 var(--pine); /* and grows to 4 px (2 px line + 2 px shadow) */
 }
 
 .ask-hint { /* used by AskDesk.tsx */
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-xs);
+  grid-column: 1 / -1; /* spans both columns */
+  margin: 0; /* no default margin */
+  color: var(--muted); /* secondary colour */
+  font-size: var(--t-xs); /* 13 px */
 }
 
 .tries { /* used by AskDesk.tsx */
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin: var(--s-4) 0 0;
-  padding: 0;
-  list-style: none;
-  max-width: 880px;
+  display: flex; /* sample questions in a row */
+  flex-wrap: wrap; /* wraps on narrow screens */
+  gap: var(--s-2); /* small gaps */
+  margin: var(--s-4) 0 0; /* space above */
+  padding: 0; /* no list indent */
+  list-style: none; /* no bullets */
+  max-width: 880px; /* same width as the question box */
 }
 
 .try { /* used by AskDesk.tsx */
-  font: inherit;
-  font-size: var(--t-xs);
-  padding: var(--s-1) var(--s-3);
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-  text-align: left;
+  font: inherit; /* the page's font */
+  font-size: var(--t-xs); /* 13 px */
+  padding: var(--s-1) var(--s-3); /* pill padding */
+  border: 1px solid var(--rule); /* hairline outline */
+  border-radius: 999px; /* pill shape */
+  background: transparent; /* no fill */
+  color: var(--ink); /* ink text */
+  cursor: pointer; /* hand cursor */
+  text-align: left; /* long questions wrap left-aligned */
 }
 
 .try:hover { /* used by AskDesk.tsx */
-  border-color: var(--pine);
-  background: var(--sheet);
+  border-color: var(--pine); /* pine outline on hover */
+  background: var(--sheet); /* white fill on hover */
 }
 
 /* ------------------------------------------------------------------ one question and its answer */
 .exchanges { /* used by AskDesk.tsx */
-  margin-top: var(--s-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-6);
+  margin-top: var(--s-6); /* space below the question box */
+  display: flex; /* one exchange under the other */
+  flex-direction: column; /* vertical */
+  gap: var(--s-6); /* generous space between exchanges */
 }
 
 .exchange { /* used by AskDesk.tsx */
-  background: var(--sheet);
-  border-top: 3px solid var(--ink);
-  padding: var(--s-5) var(--s-5) var(--s-4);
+  background: var(--sheet); /* white sheet */
+  border-top: 3px solid var(--ink); /* a heavy ink rule on top, like a filed record */
+  padding: var(--s-5) var(--s-5) var(--s-4); /* inner spacing */
 }
 
 .question { /* used by AskDesk.tsx */
-  margin: 0 0 var(--s-4);
-  font-weight: 650;
-  font-size: var(--t-md);
-  max-width: var(--measure);
+  margin: 0 0 var(--s-4); /* space before the answer */
+  font-weight: 650; /* the question in bold */
+  font-size: var(--t-md); /* 17 px */
+  max-width: var(--measure); /* readable width */
 }
 
 .answer-grid { /* used by AnswerView.tsx */
-  display: grid;
+  display: grid; /* answer and sources side by side */
+  /* answer column limited to a reading line; sources get the rest (at least 220 px) */
   grid-template-columns: minmax(0, var(--measure)) minmax(220px, 1fr);
-  gap: var(--s-6);
+  gap: var(--s-6); /* space between the columns */
 }
 
 .answer { /* used by AnswerView.tsx, stream.ts, types.ts */
-  font-family: var(--serif);
-  font-size: 1.1875rem;
-  line-height: 1.62;
-  margin: 0;
+  font-family: var(--serif); /* answers in the reading face */
+  font-size: 1.1875rem; /* 19 px: the answer is the main text */
+  line-height: 1.62; /* generous line height */
+  margin: 0; /* no default margin */
 }
 
 .cite { /* used by AnswerView.tsx */
-  font-family: var(--sans);
-  font-size: 0.7em;
-  font-weight: 700;
-  line-height: 0;
-  vertical-align: super;
-  padding: 0 2px;
-  margin-left: 1px;
-  color: var(--pine);
-  text-decoration: none;
-  border-radius: 2px;
+  font-family: var(--sans); /* citation numbers in the interface face */
+  font-size: 0.7em; /* small */
+  font-weight: 700; /* bold */
+  line-height: 0; /* no extra line height */
+  vertical-align: super; /* raised like a footnote mark */
+  padding: 0 2px; /* a little room for the highlight */
+  margin-left: 1px; /* tiny gap after the word */
+  color: var(--pine); /* pine */
+  text-decoration: none; /* no underline */
+  border-radius: 2px; /* rounded highlight */
 }
 
 .cite-active { /* used by AnswerView.tsx */
-  background: var(--highlight);
-  color: var(--ink);
+  background: var(--highlight); /* highlighter yellow while its note is hovered */
+  color: var(--ink); /* ink on yellow */
 }
 
 .redacted { /* used by AnswerView.tsx */
-  font-family: var(--sans);
-  font-size: 0.78em;
-  font-weight: 600;
-  padding: 1px 6px;
-  background: var(--ink);
-  color: var(--sheet);
-  border-radius: 2px;
-  white-space: nowrap;
+  font-family: var(--sans); /* redaction markers in the interface face */
+  font-size: 0.78em; /* smaller than the text */
+  font-weight: 600; /* semi-bold */
+  padding: 1px 6px; /* label padding */
+  background: var(--ink); /* an ink bar ... */
+  color: var(--sheet); /* ... with light text: clearly removed */
+  border-radius: 2px; /* slightly rounded */
+  white-space: nowrap; /* never broken across lines */
 }
 
 /* the margin: numbered sources */
 .notes { /* used by AnswerView.tsx */
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-left: 1px solid var(--rule);
-  padding-left: var(--s-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  font-size: var(--t-xs);
+  margin: 0; /* no default margin */
+  padding: 0; /* no list indent */
+  list-style: none; /* numbers are drawn by the notes themselves */
+  border-left: 1px solid var(--rule); /* the margin rule */
+  padding-left: var(--s-4); /* space after the rule */
+  display: flex; /* notes stacked */
+  flex-direction: column; /* vertical */
+  gap: var(--s-3); /* space between notes */
+  font-size: var(--t-xs); /* 13 px */
 }
 
 .note { /* used by AnswerView.tsx */
-  display: grid;
-  grid-template-columns: 1.4em minmax(0, 1fr);
-  gap: var(--s-1);
-  padding: var(--s-1) var(--s-2) var(--s-1) 0;
-  border-radius: 2px;
+  display: grid; /* number + text */
+  grid-template-columns: 1.4em minmax(0, 1fr); /* a narrow number column */
+  gap: var(--s-1); /* small gap */
+  padding: var(--s-1) var(--s-2) var(--s-1) 0; /* room for the highlight */
+  border-radius: 2px; /* rounded highlight */
 }
 
 .note-active { /* used by AnswerView.tsx */
-  background: var(--highlight);
+  background: var(--highlight); /* highlighter yellow while its citation is hovered */
 }
 
 .note-number { /* used by AnswerView.tsx */
-  font-weight: 700;
-  color: var(--pine);
+  font-weight: 700; /* bold number */
+  color: var(--pine); /* pine */
 }
 
 .note-title { /* used by AnswerView.tsx */
-  font-family: var(--serif);
-  font-size: var(--t-sm);
-  font-weight: 600;
-  color: var(--ink);
+  font-family: var(--serif); /* titles in the reading face */
+  font-size: var(--t-sm); /* 15 px */
+  font-weight: 600; /* semi-bold */
+  color: var(--ink); /* ink, not link colour */
 }
 
 .note-meta { /* used by AnswerView.tsx */
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1) var(--s-3);
-  color: var(--muted);
+  display: flex; /* id, department, sensitivity in a row */
+  flex-wrap: wrap; /* wraps */
+  gap: var(--s-1) var(--s-3); /* row and column gaps */
+  color: var(--muted); /* secondary colour */
 }
 
 /* refusal: not an error - a clear, calm boundary */
 .refusal { /* used by AnswerView.tsx */
-  max-width: var(--measure);
-  padding: var(--s-4) var(--s-5);
-  border: 1px dashed var(--muted);
-  background: var(--paper);
+  max-width: var(--measure); /* readable width */
+  padding: var(--s-4) var(--s-5); /* inner spacing */
+  border: 1px dashed var(--muted); /* dashed outline: nothing could be answered */
+  background: var(--paper); /* paper, not white: an absence */
 }
 
 .refusal-text { /* used by AnswerView.tsx */
-  margin: 0 0 var(--s-2);
-  font-family: var(--serif);
-  font-size: var(--t-lg);
-  font-style: italic;
+  margin: 0 0 var(--s-2); /* space below */
+  font-family: var(--serif); /* the reading face */
+  font-size: var(--t-lg); /* 21 px */
+  font-style: italic; /* italic: the fixed refusal sentence */
 }
 
 /* how the answer was checked: the steps of the graph */
 .ledger { /* used by StepLedger.tsx */
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-  max-width: var(--measure);
+  margin: 0; /* no default margin */
+  padding: 0; /* no list indent */
+  list-style: none; /* numbers are drawn by ::before */
+  counter-reset: step; /* start counting steps at 0 */
+  max-width: var(--measure); /* readable width */
 }
 
 .ledger-step { /* used by StepLedger.tsx */
-  counter-increment: step;
-  display: grid;
-  grid-template-columns: 2.2em minmax(0, 1fr);
-  padding: var(--s-1) 0;
-  border-bottom: 1px solid var(--rule);
-  color: var(--muted);
+  counter-increment: step; /* count each step */
+  display: grid; /* number + text */
+  grid-template-columns: 2.2em minmax(0, 1fr); /* a narrow number column */
+  padding: var(--s-1) 0; /* small vertical padding */
+  border-bottom: 1px solid var(--rule); /* hairline between steps */
+  color: var(--muted); /* finished steps in the secondary colour */
 }
 
 .ledger-step::before { /* used by StepLedger.tsx */
-  content: counter(step);
-  font-weight: 700;
-  color: var(--pine);
+  content: counter(step); /* the step's number */
+  font-weight: 700; /* bold */
+  color: var(--pine); /* pine */
 }
 
 .ledger-current { /* used by StepLedger.tsx */
-  color: var(--ink);
-  font-weight: 600;
+  color: var(--ink); /* the step being worked on in ink */
+  font-weight: 600; /* semi-bold */
 }
 
 .ledger-current::after { /* used by StepLedger.tsx */
-  content: "";
-  grid-column: 2;
-  height: 2px;
-  margin-top: 4px;
-  background: linear-gradient(90deg, var(--pine) 0 30%, transparent 30%);
-  background-size: 200% 100%;
-  animation: working 1.1s linear infinite;
+  content: ""; /* a moving line under the current step */
+  grid-column: 2; /* under the text column */
+  height: 2px; /* 2 px line */
+  margin-top: 4px; /* small gap above */
+  background: linear-gradient(90deg, var(--pine) 0 30%, transparent 30%); /* a pine dash on a transparent track */
+  background-size: 200% 100%; /* twice as wide, so it can slide */
+  animation: working 1.1s linear infinite; /* slides continuously (stopped for prefers-reduced-motion) */
 }
 
-@keyframes working {
-  from {
-    background-position: 100% 0;
+@keyframes working { /* the moving dash of the current step */
+  from { /* start */
+    background-position: 100% 0; /* the dash starts at the right */
   }
-  to {
-    background-position: -100% 0;
+  to { /* end */
+    background-position: -100% 0; /* the dash ends past the left edge */
   }
 }
 
 .receipt { /* used by AskDesk.tsx */
-  margin: var(--s-4) 0 0;
-  padding-top: var(--s-3);
-  border-top: 1px solid var(--rule);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1) var(--s-5);
-  color: var(--muted);
-  font-size: var(--t-xs);
+  margin: var(--s-4) 0 0; /* space above the receipt line */
+  padding-top: var(--s-3); /* room under the rule */
+  border-top: 1px solid var(--rule); /* hairline above */
+  display: flex; /* time, cache note, audit hash in a row */
+  flex-wrap: wrap; /* wraps on narrow screens */
+  gap: var(--s-1) var(--s-5); /* row and column gaps */
+  color: var(--muted); /* secondary colour */
+  font-size: var(--t-xs); /* 13 px */
 }
 
 .receipt-hash { /* used by AdminConsole.tsx, AskDesk.tsx */
-  font-variant-numeric: tabular-nums slashed-zero;
-  letter-spacing: 0.02em;
-  color: var(--ink);
+  font-variant-numeric: tabular-nums slashed-zero; /* equal-width digits; zero with a slash (0 vs O) */
+  letter-spacing: 0.02em; /* a little letter spacing for reading a hash */
+  color: var(--ink); /* ink */
 }
 
 .details { /* used by AskDesk.tsx */
-  margin-top: var(--s-3);
-  font-size: var(--t-xs);
+  margin-top: var(--s-3); /* space above */
+  font-size: var(--t-xs); /* 13 px */
 }
 
 .details-summary { /* used by AskDesk.tsx */
-  cursor: pointer;
-  color: var(--pine);
-  font-weight: 600;
+  cursor: pointer; /* the summary toggles the details */
+  color: var(--pine); /* pine, like a link */
+  font-weight: 600; /* semi-bold */
 }
 
 /* ------------------------------------------------------------------ documents */
 .dept { /* used by DocumentRegister.tsx */
-  margin-top: var(--s-6);
+  margin-top: var(--s-6); /* space between department sections */
 }
 
 .table { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--sheet);
+  width: 100%; /* full width */
+  border-collapse: collapse; /* single hairlines between cells */
+  background: var(--sheet); /* white */
 }
 
 .table-fixed { /* used by DocumentRegister.tsx */
@@ -658,252 +659,252 @@ a:hover {
 }
 
 .col-doc { /* used by DocumentRegister.tsx */
-  width: 52%;
+  width: 52%; /* document column */
 }
 
 .col-sens { /* used by DocumentRegister.tsx */
-  width: 18%;
+  width: 18%; /* sensitivity column */
 }
 
 .col-src { /* used by DocumentRegister.tsx */
-  width: 18%;
+  width: 18%; /* source column */
 }
 
 .col-num { /* used by DocumentRegister.tsx */
-  width: 12%;
+  width: 12%; /* passages column */
 }
 
 .th { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
-  text-align: left;
-  font-size: var(--t-xs);
-  font-weight: 650;
-  color: var(--muted);
-  padding: var(--s-2) var(--s-3);
-  border-bottom: 2px solid var(--ink);
+  text-align: left; /* headings left-aligned */
+  font-size: var(--t-xs); /* 13 px */
+  font-weight: 650; /* bold */
+  color: var(--muted); /* secondary colour */
+  padding: var(--s-2) var(--s-3); /* cell padding */
+  border-bottom: 2px solid var(--ink); /* a heavy ink rule under the headings */
 }
 
 .td { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
-  padding: var(--s-2) var(--s-3);
-  border-bottom: 1px solid var(--rule);
-  vertical-align: top;
+  padding: var(--s-2) var(--s-3); /* cell padding */
+  border-bottom: 1px solid var(--rule); /* hairline between rows */
+  vertical-align: top; /* content starts at the top */
 }
 
 .td-num { /* used by DocumentRegister.tsx, SystemStatus.tsx */
-  text-align: right;
-  width: 7ch;
+  text-align: right; /* numbers right-aligned */
+  width: 7ch; /* room for 7 digits */
 }
 
 .doc-link { /* used by DocumentRegister.tsx */
-  font-family: var(--serif);
-  font-size: var(--t-md);
-  font-weight: 600;
-  text-decoration: none;
-  color: var(--ink);
+  font-family: var(--serif); /* titles in the reading face */
+  font-size: var(--t-md); /* 17 px */
+  font-weight: 600; /* semi-bold */
+  text-decoration: none; /* no underline until hovered */
+  color: var(--ink); /* ink */
 }
 
 .doc-link:hover { /* used by DocumentRegister.tsx */
-  color: var(--pine);
-  text-decoration: underline;
+  color: var(--pine); /* pine on hover */
+  text-decoration: underline; /* underlined on hover */
 }
 
 .doc-id { /* used by DocumentRegister.tsx */
-  display: block;
-  color: var(--muted);
-  font-size: var(--t-xs);
+  display: block; /* the id on its own line under the title */
+  color: var(--muted); /* secondary colour */
+  font-size: var(--t-xs); /* 13 px */
 }
 
 .reader { /* used by DocumentReader.tsx */
-  background: var(--sheet);
-  padding: var(--s-6);
-  max-width: calc(var(--measure) + 2 * var(--s-6));
+  background: var(--sheet); /* white sheet */
+  padding: var(--s-6); /* generous padding */
+  max-width: calc(var(--measure) + 2 * var(--s-6)); /* a reading line plus the padding */
 }
 
 .reader-meta { /* used by DocumentReader.tsx */
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2) var(--s-5);
-  color: var(--muted);
-  margin-bottom: var(--s-5);
+  display: flex; /* id, department, sensitivity, source in a row */
+  flex-wrap: wrap; /* wraps on narrow screens */
+  gap: var(--s-2) var(--s-5); /* row and column gaps */
+  color: var(--muted); /* secondary colour */
+  margin-bottom: var(--s-5); /* space before the passages */
 }
 
 .passage { /* used by DocumentReader.tsx */
-  padding: var(--s-3) var(--s-4);
-  margin: 0 calc(-1 * var(--s-4)) var(--s-3);
-  border-left: 3px solid transparent;
-  scroll-margin-top: var(--s-6);
+  padding: var(--s-3) var(--s-4); /* inner spacing */
+  margin: 0 calc(-1 * var(--s-4)) var(--s-3); /* pulled left so the text lines up with the title */
+  border-left: 3px solid transparent; /* an invisible bar (turns pine when cited) */
+  scroll-margin-top: var(--s-6); /* scrolling to it leaves room above */
 }
 
 .passage-cited { /* used by DocumentReader.tsx */
-  border-left-color: var(--pine);
-  background: var(--highlight);
+  border-left-color: var(--pine); /* the cited passage: pine bar ... */
+  background: var(--highlight); /* ... and the highlighter colour */
 }
 
 .passage-path { /* used by DocumentReader.tsx */
-  margin: 0 0 var(--s-1);
-  font-size: var(--t-xs);
-  color: var(--muted);
+  margin: 0 0 var(--s-1); /* small space below */
+  font-size: var(--t-xs); /* 13 px */
+  color: var(--muted); /* secondary colour */
 }
 
 .passage-text { /* used by DocumentReader.tsx */
-  margin: 0;
-  font-family: var(--serif);
-  font-size: var(--t-md);
-  line-height: 1.65;
-  white-space: pre-line;
+  margin: 0; /* no default margin */
+  font-family: var(--serif); /* the reading face */
+  font-size: var(--t-md); /* 17 px */
+  line-height: 1.65; /* generous line height */
+  white-space: pre-line; /* keeps the document's line breaks */
 }
 
 /* ------------------------------------------------------------------ admin + system */
 .panels { /* used by AdminConsole.tsx, SystemStatus.tsx */
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: var(--s-4);
+  display: grid; /* a responsive grid of panels */
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); /* as many 300 px+ columns as fit */
+  gap: var(--s-4); /* space between panels */
 }
 
 .panel { /* used by AdminConsole.tsx, SystemStatus.tsx */
-  background: var(--sheet);
-  padding: var(--s-4) var(--s-5);
-  border-top: 3px solid var(--ink);
+  background: var(--sheet); /* white sheet */
+  padding: var(--s-4) var(--s-5); /* inner spacing */
+  border-top: 3px solid var(--ink); /* heavy ink rule on top */
 }
 
 .kv { /* used by AdminConsole.tsx, SystemStatus.tsx */
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--s-1) var(--s-4);
-  margin: 0 0 var(--s-3);
-  font-size: var(--t-xs);
+  display: grid; /* labels and values in two columns */
+  grid-template-columns: max-content minmax(0, 1fr); /* labels as wide as they need, values take the rest */
+  gap: var(--s-1) var(--s-4); /* row and column gaps */
+  margin: 0 0 var(--s-3); /* space below */
+  font-size: var(--t-xs); /* 13 px */
 }
 
 .kv-key { /* used by AdminConsole.tsx, SystemStatus.tsx */
-  color: var(--muted);
+  color: var(--muted); /* labels in the secondary colour */
 }
 
 .kv-value { /* used by AdminConsole.tsx, SystemStatus.tsx */
-  margin: 0;
-  overflow-wrap: anywhere;
+  margin: 0; /* no default indent */
+  overflow-wrap: anywhere; /* long values (hashes, ids) wrap anywhere */
 }
 
 .verdict { /* used by AdminConsole.tsx, SystemStatus.tsx */
-  font-weight: 650;
+  font-weight: 650; /* bold */
 }
 
 .verdict-good { /* used by AdminConsole.tsx, SystemStatus.tsx */
-  color: var(--good);
+  color: var(--good); /* green */
 }
 
 .verdict-bad { /* used by AdminConsole.tsx, SystemStatus.tsx */
-  color: var(--bad);
+  color: var(--bad); /* red */
 }
 
 .gate { /* used by AdminConsole.tsx */
-  display: flex;
-  gap: var(--s-2);
-  align-items: baseline;
+  display: flex; /* verdict + sentence in a row */
+  gap: var(--s-2); /* small gap */
+  align-items: baseline; /* aligned on the text baseline */
 }
 
 /* ------------------------------------------------------------------ sign-in */
 .signin { /* used by page.tsx */
-  max-width: 760px;
-  margin: 0 auto;
-  padding: var(--s-7) var(--s-5);
+  max-width: 760px; /* a narrow column */
+  margin: 0 auto; /* centred */
+  padding: var(--s-7) var(--s-5); /* generous padding */
 }
 
 .people { /* used by page.tsx */
-  margin: var(--s-5) 0;
-  padding: 0;
-  list-style: none;
-  border-top: 2px solid var(--ink);
+  margin: var(--s-5) 0; /* space above and below */
+  padding: 0; /* no list indent */
+  list-style: none; /* no bullets */
+  border-top: 2px solid var(--ink); /* heavy ink rule on top */
 }
 
 .person { /* used by page.tsx */
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--s-1) var(--s-4);
-  padding: var(--s-3) var(--s-2);
-  font: inherit;
-  text-align: left;
-  color: var(--ink);
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  cursor: pointer;
+  width: 100%; /* the whole row is the button */
+  display: grid; /* two columns */
+  grid-template-columns: minmax(0, 1fr) auto; /* name and scope on the left, clearance on the right */
+  gap: var(--s-1) var(--s-4); /* row and column gaps */
+  padding: var(--s-3) var(--s-2); /* inner spacing */
+  font: inherit; /* the page's font */
+  text-align: left; /* left-aligned like a list row */
+  color: var(--ink); /* ink */
+  background: transparent; /* no button fill */
+  border: 0; /* no button border ... */
+  border-bottom: 1px solid var(--rule); /* ... only a hairline under the row */
+  cursor: pointer; /* hand cursor */
 }
 
 .person:hover { /* used by page.tsx */
-  background: var(--sheet);
+  background: var(--sheet); /* white on hover */
 }
 
 .person:disabled { /* used by page.tsx */
-  cursor: progress;
+  cursor: progress; /* busy cursor while signing in */
 }
 
 .person-name { /* used by page.tsx */
-  font-family: var(--serif);
-  font-size: var(--t-md);
-  font-weight: 600;
+  font-family: var(--serif); /* names in the reading face */
+  font-size: var(--t-md); /* 17 px */
+  font-weight: 600; /* semi-bold */
 }
 
 .person-scope { /* used by page.tsx */
-  grid-column: 1;
-  color: var(--muted);
-  font-size: var(--t-xs);
+  grid-column: 1; /* under the name */
+  color: var(--muted); /* secondary colour */
+  font-size: var(--t-xs); /* 13 px */
 }
 
 .person-side { /* used by page.tsx */
-  grid-row: 1 / span 2;
-  grid-column: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--s-1);
-  font-size: var(--t-xs);
-  color: var(--muted);
+  grid-row: 1 / span 2; /* spans both rows */
+  grid-column: 2; /* right column */
+  display: flex; /* clearance and the admin tag stacked */
+  flex-direction: column; /* vertical */
+  align-items: flex-end; /* right-aligned */
+  gap: var(--s-1); /* small gap */
+  font-size: var(--t-xs); /* 13 px */
+  color: var(--muted); /* secondary colour */
 }
 
 .tag { /* used by page.tsx */
-  font-size: var(--t-xs);
-  font-weight: 650;
-  padding: 0 var(--s-2);
-  border: 1px solid currentColor;
-  border-radius: var(--radius);
-  color: var(--pine-ink);
+  font-size: var(--t-xs); /* 13 px */
+  font-weight: 650; /* bold */
+  padding: 0 var(--s-2); /* horizontal padding */
+  border: 1px solid currentColor; /* outlined in the text colour */
+  border-radius: var(--radius); /* slightly rounded */
+  color: var(--pine-ink); /* dark pine */
 }
 
 /* ------------------------------------------------------------------ small screens */
-@media (max-width: 860px) {
+@media (max-width: 860px) { /* tablets and phones */
   .answer-grid { /* used by AnswerView.tsx */
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-4);
+    grid-template-columns: minmax(0, 1fr); /* answer and sources one under the other */
+    gap: var(--s-4); /* smaller gap */
   }
 
   .notes { /* used by AnswerView.tsx */
-    border-left: 0;
-    border-top: 1px solid var(--rule);
-    padding-left: 0;
-    padding-top: var(--s-3);
+    border-left: 0; /* no margin rule ... */
+    border-top: 1px solid var(--rule); /* ... a rule above the sources instead */
+    padding-left: 0; /* no indent */
+    padding-top: var(--s-3); /* room under the rule */
   }
 
   .ask { /* used by AskDesk.tsx */
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr); /* button under the question box */
   }
 
   .whoami { /* used by AppShell.tsx */
-    margin-left: 0;
+    margin-left: 0; /* the user moves to the next line, left-aligned */
   }
 
   .reader { /* used by DocumentReader.tsx */
-    padding: var(--s-4);
+    padding: var(--s-4); /* less padding */
   }
 
   .exchange { /* used by AskDesk.tsx */
-    padding: var(--s-4) var(--s-3);
+    padding: var(--s-4) var(--s-3); /* less padding */
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce) { /* people who asked for less motion */
   .ledger-current::after { /* used by StepLedger.tsx */
-    animation: none;
-    background: var(--pine);
-    width: 30%;
+    animation: none; /* the dash stops moving ... */
+    background: var(--pine); /* ... and becomes a solid line ... */
+    width: 30%; /* ... a third of the width */
   }
 }

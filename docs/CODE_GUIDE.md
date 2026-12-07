@@ -8,6 +8,22 @@ and the vector store are switched from `.env`, how the stack is started and logg
 Every source file also carries its own header (Purpose, Outcome, Used by, Uses) and line-level comments. This guide
 is the map; the files are the detail.
 
+**How to read the comments.** Every line of code has a comment, at the end of the line or on its own line directly
+above it (above when the line is long, or where a comment at the end would change the code - inside a string, a
+heredoc, a continued command, or between two lines of JSX text).
+
+* **Definitions say where they are used.** Each function, class, method, constant, route, component, type and CSS
+  rule has a note such as `used by agent_api/routes.py (ask); used here by heal; tested in test_platform.py` or
+  `route POST /k1/ask, called by lib/stream.ts`. These notes come from a cross-reference of the code (imports,
+  calls, HTTP paths, class names in components), so they name real callers. A few are written by hand: library
+  helpers K1 does not call yet say so, and pydantic validators say when pydantic runs them.
+* **`->` names the outcome:** `-> the passages this user may read` is what a function returns or produces.
+* **Lines that are part of something larger** are described by the comment of the line that starts it: the inner
+  lines of a multi-line string or prompt, a command continued with `\` or a backtick, a folded YAML scalar, the
+  second line of a JSX paragraph.
+* **Files that cannot hold comments** - JSON (`package.json`, the seed `users.json` files) - are described by the
+  README of their folder and by the code that reads them.
+
 **Paths.** The repository has three service folders. Inside each one, code comments use paths relative to that
 folder: `core/config.py` in a comment under `ai/` means `ai/core/config.py`; `app/auth.py` under `backend/` means
 `backend/app/auth.py`. This guide writes full paths from the repository root.

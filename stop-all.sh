@@ -11,11 +11,12 @@
 #           another program on the port is left alone and reported.
 #           Stops in reverse dependency order: frontend, backend, agent. Writes a "stopped" line into each
 #           service's log so the appended history shows where a run ended.
+# Used by : you (./stop-all.sh), make stop, start-all.sh (Ctrl+C after --follow), CI job e2e (always, at the end).
+# Outcome : each K1 service stopped with its children; a "stopped" line in its log; pid files removed; exit code 0.
 # Usage   : ./stop-all.sh                 stop everything
 #           ./stop-all.sh frontend        stop only some services (agent | backend | frontend)
 # Works on : Linux, macOS, Windows Git Bash (uses taskkill /T there; the port search runs stop-all.ps1 -ByPortOnly).
 #            PowerShell: stop-all.ps1.
-# Used by : you, and start-all.sh -f (on Ctrl+C).
 # =============================================================================
 {   # the whole script is one block: bash reads it completely before running it, so replacing or editing this
     # file while it runs (a git pull, an update) cannot make the running copy read half-new lines

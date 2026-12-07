@@ -10,6 +10,8 @@
 #           make ingest | doctor | demo | eval | chunking | corpus   agent-service tools (run inside ai/)
 #           make mongo-up | mongo-down | docker-up | docker-down
 # Note    : recipe lines must start with a TAB character.
+# Used by : you (make <target>) in bash / WSL / macOS / Linux.
+# Outcome : runs that target's commands; the exit code is the last command's (non-zero stops make).
 # =============================================================================
 # system Python used to create the virtual environments and run env/apply.py
 PY ?= python3

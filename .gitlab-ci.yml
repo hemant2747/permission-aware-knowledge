@@ -4,6 +4,7 @@
 # Outcome : a failing test, a safety gate (ACL leak, injection, PII), a retrieval / citation gate, a broken
 #           frontend build or a failing smoke test fails the pipeline; k1_report.json and the three service logs
 #           are kept as artifacts.
+# Used by : GitLab CI, on every push (stages: test, then e2e).
 # =============================================================================
 stages: [test, e2e]
 

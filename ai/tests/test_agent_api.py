@@ -20,6 +20,12 @@ What each test proves
 Covers
     agent_api/main.py, agent_api/routes.py, agent_api/security.py, agent_api/datawatch.py
     (through FastAPI's TestClient - no server needed).
+
+Used by
+    pytest (cd ai && pytest -q), make test-ai / .\tasks.ps1 test, CI job "ai".
+
+Outcome
+    one pass/fail per test; any failure fails the CI job.
 """
 import shutil  # delete a data dir like the user would
 import time  # polling deadline

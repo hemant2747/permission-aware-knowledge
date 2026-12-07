@@ -8,4 +8,10 @@ Modules
     evaluate.py  quality + security suites: QA, ACL leak, injection (with ablation), refusal, PII, latency
 
 Everything platform-level (LLM, embeddings, vector store, chunking, retrieval, guardrails, audit) is in core/.
+
+Used by
+    agent_api/routes.py (ask_k1, stream_k1), scripts/demo.py and doctor.py, k1.evaluate, tests/test_k1.py.
+
+Outcome
+    nothing runs on import; import k1.graph, k1.acl ... directly.
 """

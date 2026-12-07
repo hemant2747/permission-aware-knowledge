@@ -2,6 +2,7 @@
   tasks.ps1 - task runner for Windows PowerShell (the Makefile has the same targets for bash).
 
   Purpose : one short command per common job across the three services (ai\, backend\, frontend\).
+  Used by : you in PowerShell (.\tasks.ps1 <task>); Makefile has the same targets for bash.
   Outcome :
     .\tasks.ps1 start | stop | status | logs | smoke     # the whole stack (start-all.ps1 / stop-all.ps1)
     .\tasks.ps1 recreate                                 # delete each data folder + logs\ while running; check they return

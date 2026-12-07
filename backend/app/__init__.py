@@ -9,4 +9,10 @@ Modules
     bootstrap.py     recreates backend/data/ (test users, README) from backend/seed/ when it is missing
     logs.py          log format shared with uvicorn ([backend] tag)
     __main__.py      start command
+
+Used by
+    python -m app (backend/app/__main__.py), started by start-all.* and backend/Dockerfile; backend/tests.
+
+Outcome
+    nothing runs on import; the package groups the backend.
 """

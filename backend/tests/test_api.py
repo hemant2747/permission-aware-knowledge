@@ -24,6 +24,12 @@ What each test proves
 
 Covers
     app/main.py, app/routes.py, app/auth.py, app/agent_client.py, app/config.py, app/bootstrap.py, app/datawatch.py.
+
+Used by
+    pytest (cd backend && pytest -q), make test-backend / .\tasks.ps1 test, CI job "backend".
+
+Outcome
+    one pass/fail per test; any failure fails the CI job.
 """
 import asyncio  # run the async client directly
 import json  # parse recorded bodies

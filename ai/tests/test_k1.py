@@ -20,6 +20,12 @@ What each test proves
 
 Covers
     k1/acl.py, k1/agents.py, k1/graph.py, k1/evaluate.py (offline, through ask_k1).
+
+Used by
+    pytest (cd ai && pytest -q), make test-ai / .\tasks.ps1 test, CI job "ai".
+
+Outcome
+    one pass/fail per test; any failure fails the CI job.
 """
 import itertools  # users x chunks
 import json  # revoked_docs.json, audit file

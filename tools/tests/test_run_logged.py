@@ -13,6 +13,9 @@ Usage
 
 Used by
     Makefile / tasks.ps1 "test", CI job "e2e".
+
+Outcome
+    one pass/fail per test (pytest -q tools/tests, make test-tools, CI job "backend").
 """
 from __future__ import annotations  # postponed annotations
 

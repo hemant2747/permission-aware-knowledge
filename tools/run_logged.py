@@ -33,6 +33,9 @@ Used by
 
 Tested by
     tools/tests/test_run_logged.py, e2e/recreate.py (deletes logs/ while the stack runs).
+
+Outcome
+    the service runs with its output appended to the log file; the runner exits with the service's exit code.
 """
 from __future__ import annotations  # postponed annotations
 

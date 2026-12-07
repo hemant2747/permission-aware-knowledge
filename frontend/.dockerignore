@@ -1,3 +1,8 @@
+# =============================================================================
+# frontend/.dockerignore - files docker build must not send into the frontend image (frontend/Dockerfile)
+# Used by : docker build ./frontend (docker-compose.yml: docker compose --profile app up --build).
+# Outcome : smaller, faster builds; no secrets, caches or local runtime data inside the image.
+# =============================================================================
 # keep the build context small and never copy local builds or secrets into the image
 node_modules
 # build output (rebuilt inside the image)

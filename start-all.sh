@@ -29,6 +29,11 @@
 #           ./stop-all.sh                     stop everything
 #
 # Works on : Linux, macOS, and Windows in Git Bash (or WSL). Windows PowerShell: start-all.ps1 does the same.
+# Used by  : you (./start-all.sh), make start (Makefile), CI job e2e (.github/workflows/ci.yml, .gitlab-ci.yml);
+#            stop-all.sh is its counterpart; start-all.ps1 does the same in PowerShell.
+# Outcome  : agent (AGENT_PORT 8110), backend (8010) and frontend (3010) running in the background, pids in .run/,
+#            logs in logs/; exit code 0 when every service asked for answers its health URL, 1 (with the reason)
+#            otherwise.
 # Needs    : Python 3.10+, Node.js 20.9+, and Ollama when .env selects it (LLM_PROVIDER / EMBEDDING_PROVIDER).
 # Settings : .env at the repo root (FRONTEND_PORT, BACKEND_PORT, AGENT_PORT, ... see .env.example).
 #            Variables already set in your shell win over .env (same rule as the Python services).
@@ -76,7 +81,7 @@ for a in "$@"; do  # walk through the command-line options
     --skip-checks) CHECKS=0 ;;               # skip the Ollama check
     --status) STATUS=1 ;;                    # only report
     agent|backend|frontend) ONLY+=("$a") ;;  # subset of services
-    -h|--help) sed -n '2,43p' "$0"; exit 0 ;;  # print the header of this file (the usage) and stop
+    -h|--help) sed -n '2,49p' "$0"; exit 0 ;;  # print the header of this file (the usage) and stop
     *) die "unknown option '$a' (try --help)" ;;  # anything else is a mistake: say so and stop
   esac
 done

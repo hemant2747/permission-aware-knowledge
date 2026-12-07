@@ -11,6 +11,7 @@
 #           instruction reaches an answer, PII redaction misses, retrieval or citation support drops, the frontend
 #           does not build, or the stack does not work end to end. Safety gates are hard (zero tolerance);
 #           quality numbers from a real model belong in a staging comparison with confidence intervals.
+# Used by : GitHub Actions, on every push and pull request.
 # Mirrors : .gitlab-ci.yml (same jobs for GitLab)
 # =============================================================================
 name: ci

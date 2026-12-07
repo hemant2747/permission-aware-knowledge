@@ -1,4 +1,4 @@
-"use client";
+"use client";  // client component: reads the session
 /**
  * components/Protected.tsx - the sign-in gate for a page.
  *
@@ -11,7 +11,7 @@
  * Uses    : lib/session.tsx (useSession), next/navigation (useRouter).
  */
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect } from "react";  // React effect hook
 import { useSession } from "@/lib/session"; // who is signed in
 
 // used by app/admin/page.tsx, app/documents/[id]/page.tsx, app/documents/page.tsx, app/page.tsx, app/system/page.tsx
@@ -19,15 +19,16 @@ export default function Protected({ children }: { children: React.ReactNode }) {
   const { user, loading } = useSession(); // session state
   const router = useRouter(); // navigation
 
-  useEffect(() => {
+  useEffect(() => {  // after render: signed out -> go to the sign-in page
     if (!loading && !user) router.replace("/login"); // signed out: go and sign in
-  }, [loading, user, router]);
+  }, [loading, user, router]);  // re-checked when the session changes
 
   // key = the user: Next.js 16 keeps visited pages alive (hidden) between navigations, so without it the answers
   // and lists of the previous user would still be in memory after signing in as someone else in the same tab
   return (
+    // keyed by user: a new sign-in starts with fresh state (no answers of the previous person)
     <div className="page" key={user?.id ?? "signed-out"}>
-      {user ? children : <p className="muted">Checking your sign-in…</p>}
+      {user ? children : <p className="muted">Checking your sign-in…</p>}{/* the page, or a short wait message */}
     </div>
   );
 }

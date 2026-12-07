@@ -13,9 +13,9 @@ import Protected from "@/components/Protected"; // sign-in gate
 export const metadata: Metadata = { title: "Documents" }; // tab title
 
 export default function DocumentsPage() {  // Next.js renders it for /documents
-  return (
-    <Protected>
-      <DocumentRegister />
+  return (  // the Documents page
+    <Protected>{/* only for signed-in users */}
+      <DocumentRegister />{/* the list of documents this user may read */}
     </Protected>
   );
 }

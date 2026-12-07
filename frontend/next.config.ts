@@ -13,16 +13,16 @@
  */
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
+const nextConfig: NextConfig = {  // the Next.js configuration
   cacheComponents: true, // Next.js 16: component-level caching; data is dynamic unless "use cache"
   partialPrefetching: true, // must be set together with cacheComponents (see the Next.js docs)
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined, // Docker image only
   poweredByHeader: false, // do not advertise the framework
-  async headers() {
-    return [
-      {
+  async headers() {  // security headers on every response
+    return [  // one rule
+      {  // the rule
         source: "/:path*", // every route
-        headers: [
+        headers: [  // the headers it sets
           { key: "X-Frame-Options", value: "DENY" }, // answers and the admin page must never be framed (clickjacking)
           { key: "X-Content-Type-Options", value: "nosniff" }, // no MIME sniffing
           { key: "Referrer-Policy", value: "same-origin" }, // document URLs are not leaked to other sites
@@ -30,10 +30,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  logging: {
+  logging: {  // what next dev writes to logs/frontend.log
     incomingRequests: { ignore: [/^\/api\//] }, // the proxy writes its own line (with the request id)
     browserToTerminal: "warn", // browser console warnings/errors appear in logs/frontend.log during development
   },
 };
 
-export default nextConfig;
+export default nextConfig;  // read by next dev / next build

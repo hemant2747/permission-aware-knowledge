@@ -7,10 +7,11 @@
 import Link from "next/link";
 
 export default function NotFound() {  // Next.js renders it for /
-  return (
-    <div className="page">
-      <div className="empty">
-        <p>
+  return (  // rendered for any unknown URL
+    <div className="page">{/* the normal page frame */}
+      <div className="empty">{/* centred empty-state box */}
+        <p>{/* one paragraph */}
+          {/* what happened and where to go instead */}
           <strong>There is no page at this address.</strong> <Link href="/">Ask a question</Link>
         </p>
       </div>

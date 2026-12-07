@@ -14,10 +14,11 @@ import { sensitivityName } from "@/lib/format"; // level names
 
 /** Four ticks, the first `level + 1` filled (level 0 = one tick: public documents only). */
 export function ClearanceTicks({ level }: { level: number }) {  // used by app/login/page.tsx, components/ScopeLine.tsx
-  return (
+  return (  // four ticks, filled up to the clearance level
+    // one image for screen readers: "Clearance 2 of 3"
     <span className="ticks" role="img" aria-label={`Clearance ${level} of 3`}>
-      {[0, 1, 2, 3].map((i) => (
-        <span key={i} className={i <= level ? "tick tick-on" : "tick"} />
+      {[0, 1, 2, 3].map((i) => (  // levels 0 to 3
+        <span key={i} className={i <= level ? "tick tick-on" : "tick"} />  // filled when the level is reached
       ))}
     </span>
   );
@@ -27,10 +28,10 @@ export function ClearanceTicks({ level }: { level: number }) {  // used by app/l
 // used by components/AnswerView.tsx, components/DocumentReader.tsx, components/DocumentRegister.tsx
 export function SensitivityMark({ level }: { level: number }) {
   const safe = level >= 0 && level <= 3 ? level : 3; // unknown levels count as restricted (fail closed)
-  return (
-    <span className={`sens sens-${safe}`}>
-      <span className="sens-dot" style={{ background: "currentColor" }} aria-hidden="true" />
-      {sensitivityName(safe)}
+  return (  // dot + label in the sensitivity's colour
+    <span className={`sens sens-${safe}`}>{/* sens-0 .. sens-3 pick the colour */}
+      <span className="sens-dot" style={{ background: "currentColor" }} aria-hidden="true" />{/* the dot takes the text colour */}
+      {sensitivityName(safe)}{/* e.g. "Confidential" (colour is never the only signal) */}
     </span>
   );
 }

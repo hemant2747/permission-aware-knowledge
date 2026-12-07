@@ -14,9 +14,9 @@ import Protected from "@/components/Protected"; // sign-in gate
 export const metadata: Metadata = { title: "Admin" }; // tab title
 
 export default function AdminPage() {  // Next.js renders it for /admin
-  return (
-    <Protected>
-      <AdminConsole />
+  return (  // the Admin page
+    <Protected>{/* only for signed-in users (the console itself checks the Admin role) */}
+      <AdminConsole />{/* index, safety, audit chain and evaluation */}
     </Protected>
   );
 }

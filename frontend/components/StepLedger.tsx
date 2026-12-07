@@ -15,7 +15,7 @@ import type { StepEvent } from "@/lib/types"; // stream events
 /** Fold repeated nodes: [{node, label, count}] in first-seen order. */
 function fold(steps: StepEvent[]): { node: string; label: string; count: number }[] {  // used here by StepLedger
   const out: { node: string; label: string; count: number }[] = []; // result
-  for (const s of steps) {
+  for (const s of steps) {  // each step event, in arrival order
     const seen = out.find((o) => o.node === s.node); // already listed?
     if (seen) seen.count += 1; // same node again
     else out.push({ node: s.node, label: s.label, count: 1 }); // new line
@@ -35,11 +35,12 @@ function text(node: string, label: string, count: number): string {  // used her
 export default function StepLedger({ steps, running }: { steps: StepEvent[]; running: boolean }) {
   const lines = fold(steps); // one line per node
   if (lines.length === 0 && running) return <p className="muted">Starting…</p>; // before the first event
-  return (
-    <ol className="ledger" aria-live="polite">
-      {lines.map((l, i) => (
+  return (  // one line per graph step
+    <ol className="ledger" aria-live="polite">{/* announced to screen readers as it grows */}
+      {lines.map((l, i) => (  // each folded step
+        // the last line is highlighted while the answer is still running
         <li key={l.node} className={running && i === lines.length - 1 ? "ledger-step ledger-current" : "ledger-step"}>
-          {text(l.node, l.label, l.count)}
+          {text(l.node, l.label, l.count)}{/* e.g. "Searching documents you can access (3 sources)" */}
         </li>
       ))}
     </ol>

@@ -1,4 +1,4 @@
-"use client";
+"use client";  // client hook: runs in the browser
 /**
  * lib/useApi.ts - load JSON from the backend in a component, with reload and optional polling.
  *
@@ -33,31 +33,32 @@ export function useApi<T>(path: string, opts: Options<T> = {}) {
   const { pollMs = 2000, pollWhile, acceptStatus, auth, enabled = true } = opts; // options
   const accept = acceptStatus?.join(","); // stable dependency for the array
 
-  useEffect(() => {
+  useEffect(() => {  // load (again) whenever the path, the reload counter or the options change
     if (!enabled) return; // nothing to load
     let alive = true; // false once this request is outdated
+    // GET through the /api proxy; statuses in accept are not errors
     api<T>(path, { auth, acceptStatus: accept ? accept.split(",").map(Number) : undefined })
-      .then((d) => {
+      .then((d) => {  // success
         if (!alive) return; // outdated answer
         setData(d); // new data
         setError(null); // recovered
       })
-      .catch((e: unknown) => {
+      .catch((e: unknown) => {  // failure
         if (alive) setError(e instanceof Error ? e : new Error(String(e))); // keep old data, show the error
       });
-    return () => {
+    return () => {  // cleanup: ignore a late answer after the inputs changed
       alive = false; // path changed, reload started or component unmounted
     };
-  }, [path, tick, auth, accept, enabled]);
+  }, [path, tick, auth, accept, enabled]);  // what triggers a reload
 
   const reload = useCallback(() => setTick((t) => t + 1), []); // trigger a new request
 
   const polling = data !== null && pollWhile ? pollWhile(data) : false; // keep refreshing?
-  useEffect(() => {
+  useEffect(() => {  // polling: reload every pollMs while pollWhile(data) is true
     if (!polling) return; // nothing to wait for
     const t = setInterval(() => setTick((n) => n + 1), pollMs); // refresh on a timer
     return () => clearInterval(t); // stop when done, hidden or unmounted
-  }, [polling, pollMs]);
+  }, [polling, pollMs]);  // restart the timer when polling starts or stops
 
   return { data, error, reload }; // what components use
 }
@@ -66,5 +67,6 @@ export function useApi<T>(path: string, opts: Options<T> = {}) {
 // used by components/AdminConsole.tsx, components/AskDesk.tsx, components/DocumentReader.tsx, components/DocumentRegister.tsx,
 //   components/SystemStatus.tsx
 export function errorText(e: unknown): string {
+  // -> a message with the request id to quote
   return e instanceof ApiError ? `${e.message} (request ${e.requestId})` : e instanceof Error ? e.message : String(e);
 }

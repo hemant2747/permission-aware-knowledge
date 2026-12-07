@@ -13,9 +13,9 @@ import SystemStatus from "@/components/SystemStatus"; // service panels
 export const metadata: Metadata = { title: "System" }; // tab title
 
 export default function SystemPage() {  // Next.js renders it for /system
-  return (
-    <Protected>
-      <SystemStatus />
+  return (  // the System page
+    <Protected>{/* only for signed-in users */}
+      <SystemStatus />{/* health of the frontend, backend and agent service */}
     </Protected>
   );
 }

@@ -19,10 +19,10 @@ async function Doc({ params }: { params: Promise<{ id: string }> }) {  // used h
 }
 
 export default function DocumentPage(props: PageProps<"/documents/[id]">) {  // Next.js renders it for /documents/[id]
-  return (
-    <Protected>
-      <Suspense fallback={<p className="muted">Opening the document…</p>}>
-        <Doc params={props.params} />
+  return (  // one document
+    <Protected>{/* only for signed-in users */}
+      <Suspense fallback={<p className="muted">Opening the document…</p>}>{/* shown while the route parameter is read */}
+        <Doc params={props.params} />{/* reads the document id from the URL */}
       </Suspense>
     </Protected>
   );

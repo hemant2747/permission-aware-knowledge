@@ -1,4 +1,4 @@
-"use client";
+"use client";  // client component: loads /ready and /metrics, reloads on demand
 /**
  * components/SystemStatus.tsx - are the three services up, and which models and stores are in use?
  *
@@ -25,11 +25,13 @@ interface Ready {  // used here by SystemStatus
 
 interface Metrics {  // used here by SystemStatus
   backend: { counters: Record<string, number> }; // per-status counts
+  // per graph step: runs and timings; and request counters
   agent: { latency: Record<string, { count: number; p50_ms: number; p95_ms: number; max_ms: number }>; counters: Record<string, number> };
 }
 
 /** "k1.acl_recheck" -> "ACL re-check", "k1.retrieve_source" -> "Retrieve source". */
 function stepName(span: string): string {  // used here by SystemStatus
+  // step names shown in words (the others are shown as they are)
   const names: Record<string, string> = { acl_recheck: "ACL re-check", deny_probe: "Denial probe", graph_context: "Graph context" };
   const key = span.replace(/^k1\./, ""); // drop the prefix
   const words = names[key] ?? key.replace(/_/g, " "); // readable
@@ -39,11 +41,12 @@ function stepName(span: string): string {  // used here by SystemStatus
 /** key/value list for a settings object. */
 function KV({ data }: { data: Record<string, unknown> | undefined }) {  // used here by SystemStatus
   if (!data) return null; // nothing to show
-  return (
-    <dl className="kv">
-      {Object.entries(data).map(([k, v]) => (
-        <div key={k} style={{ display: "contents" }}>
-          <dt className="kv-key">{k.replace(/_/g, " ")}</dt>
+  return (  // a label/value list
+    <dl className="kv">{/* definition list */}
+      {Object.entries(data).map(([k, v]) => (  // each entry
+        <div key={k} style={{ display: "contents" }}>{/* the wrapper does not create a box (grid layout of the list) */}
+          <dt className="kv-key">{k.replace(/_/g, " ")}</dt>{/* label (underscores as spaces) */}
+          {/* value (booleans as yes / no) */}
           <dd className="kv-value">{typeof v === "boolean" ? (v ? "yes" : "no") : String(v)}</dd>
         </div>
       ))}
@@ -62,82 +65,86 @@ export default function SystemStatus() {  // used by app/system/page.tsx
   const agentReady = ready?.agent?.ready === true; // index present, embeddings match, graph built
   const latency = Object.entries(metrics?.agent.latency ?? {}); // per-node latency rows
 
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">System</h1>
+  return (  // the System page
+    <>{/* siblings without a wrapper */}
+      <div className="page-head">{/* heading row */}
+        <div>{/* title + introduction */}
+          <h1 className="page-title">System</h1>{/* the page heading */}
+          {/* introduction */}
           <p className="page-lede">Status of the frontend, backend and agent service, and the models and stores they use.</p>
         </div>
-        <button
-          type="button"
-          className="button-quiet"
-          onClick={() => {
+        <button  // reload both
+          type="button"  // not a form submit
+          className="button-quiet"  // quiet style
+          onClick={() => {  // on click
             status.reload(); // readiness again
             metricsQ.reload(); // latency again
           }}
         >
-          Refresh
+          Refresh{/* the button's text */}
         </button>
       </div>
 
-      {error && (
-        <p className="notice notice-error">
+      {error && (  // a service could not be reached
+        <p className="notice notice-error">{/* error box */}
+          {/* the message and where to look */}
           {error}. If a service is down, check its log in the logs folder (frontend.log, backend.log, agent.log).
         </p>
       )}
 
-      <div className="panels">
-        <section className="panel">
-          <h2 className="section-title">Frontend</h2>
-          <p className="verdict verdict-good">Running</p>
-          <p className="muted">Next.js, serving this page. Log: logs/frontend.log</p>
+      <div className="panels">{/* three panels side by side */}
+        <section className="panel">{/* frontend panel */}
+          <h2 className="section-title">Frontend</h2>{/* heading */}
+          <p className="verdict verdict-good">Running</p>{/* it serves this page, so it runs */}
+          <p className="muted">Next.js, serving this page. Log: logs/frontend.log</p>{/* what it is and its log */}
         </section>
-        <section className="panel">
-          <h2 className="section-title">Backend</h2>
+        <section className="panel">{/* backend panel */}
+          <h2 className="section-title">Backend</h2>{/* heading */}
+          {/* reachable or not */}
           <p className={ready ? "verdict verdict-good" : "verdict verdict-bad"}>{ready ? "Running" : "Not reachable"}</p>
-          <KV data={ready?.backend} />
-          <p className="muted">Log: logs/backend.log</p>
+          <KV data={ready?.backend} />{/* its settings */}
+          <p className="muted">Log: logs/backend.log</p>{/* its log */}
         </section>
-        <section className="panel">
-          <h2 className="section-title">Agent service</h2>
-          <p className={agentReady ? "verdict verdict-good" : "verdict verdict-bad"}>
-            {agentReady ? "Ready" : ready?.agent_status === 0 ? "Not reachable" : "Not ready"}
+        <section className="panel">{/* agent panel */}
+          <h2 className="section-title">Agent service</h2>{/* heading */}
+          <p className={agentReady ? "verdict verdict-good" : "verdict verdict-bad"}>{/* ready, not ready, or not reachable */}
+            {agentReady ? "Ready" : ready?.agent_status === 0 ? "Not reachable" : "Not ready"}{/* the agent's state in words */}
           </p>
+          {/* its configuration and readiness checks */}
           <KV data={ready?.agent ? { ...(ready.agent.config ?? {}), ...(ready.agent.checks ?? {}) } : undefined} />
-          <p className="muted">Log: logs/agent.log</p>
+          <p className="muted">Log: logs/agent.log</p>{/* its log */}
         </section>
       </div>
 
-      <section className="block">
-        <h2 className="section-title">Time per graph step</h2>
-        {latency.length === 0 ? (
-          <p className="muted">No timings yet. Ask a question once to fill this table.</p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th className="th" scope="col">
-                  Graph step
+      <section className="block">{/* timing table */}
+        <h2 className="section-title">Time per graph step</h2>{/* heading */}
+        {latency.length === 0 ? (  // nothing timed yet
+          <p className="muted">No timings yet. Ask a question once to fill this table.</p>  // what to do
+        ) : (  // otherwise
+          <table className="table">{/* the table */}
+            <thead>{/* column headings */}
+              <tr>{/* one row */}
+                <th className="th" scope="col">{/* column 1 */}
+                  Graph step{/* heading text */}
                 </th>
-                <th className="th td-num" scope="col">
-                  Runs
+                <th className="th td-num" scope="col">{/* column 2 */}
+                  Runs{/* heading text */}
                 </th>
-                <th className="th td-num" scope="col">
-                  Median
+                <th className="th td-num" scope="col">{/* column 3 */}
+                  Median{/* heading text */}
                 </th>
-                <th className="th td-num" scope="col">
-                  95th percentile
+                <th className="th td-num" scope="col">{/* column 4 */}
+                  95th percentile{/* heading text */}
                 </th>
               </tr>
             </thead>
-            <tbody>
-              {latency.map(([name, v]) => (
-                <tr key={name}>
-                  <td className="td">{stepName(name)}</td>
-                  <td className="td td-num">{v.count}</td>
-                  <td className="td td-num">{v.p50_ms.toFixed(1)} ms</td>
-                  <td className="td td-num">{v.p95_ms.toFixed(1)} ms</td>
+            <tbody>{/* the rows */}
+              {latency.map(([name, v]) => (  // each graph step
+                <tr key={name}>{/* one row */}
+                  <td className="td">{stepName(name)}</td>{/* step name */}
+                  <td className="td td-num">{v.count}</td>{/* how often it ran */}
+                  <td className="td td-num">{v.p50_ms.toFixed(1)} ms</td>{/* median time */}
+                  <td className="td td-num">{v.p95_ms.toFixed(1)} ms</td>{/* 95th percentile */}
                 </tr>
               ))}
             </tbody>

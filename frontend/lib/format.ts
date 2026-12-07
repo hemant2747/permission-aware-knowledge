@@ -19,11 +19,11 @@ export function sensitivityName(level: number): string {
 
 const DEPARTMENTS: Record<string, string> = {  // used here by departmentName
   hr: "HR", // acronym
-  finance: "Finance",
-  engineering: "Engineering",
-  legal: "Legal",
-  security: "Security",
-  operations: "Operations",
+  finance: "Finance",  // department keys of the corpus -> display names
+  engineering: "Engineering",  // engineering
+  legal: "Legal",  // legal
+  security: "Security",  // security
+  operations: "Operations",  // operations
 };
 
 /** "hr" -> "HR", "finance" -> "Finance". */
@@ -51,8 +51,9 @@ export function when(iso: string): string {  // used by components/AdminConsole.
   const d = new Date(iso); // parse
   if (Number.isNaN(d.getTime())) return iso; // not a date: show as is
   const today = new Date().toDateString() === d.toDateString(); // same day?
-  return today
+  return today  // today: the time is enough
     ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) // time only
+    // another day: day, month and time
     : `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 }
 

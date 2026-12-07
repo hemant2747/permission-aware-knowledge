@@ -78,10 +78,11 @@ export interface DocumentPage {  // used by components/DocumentReader.tsx
 
 /** GET /k1/admin/stats. */
 export interface AdminStats {  // used by components/AdminConsole.tsx
+  // passages, documents, index version, embeddings that built it
   index: { collection: string; chunks: number; documents: number; version: number; fingerprint: string | null };
-  graph: { nodes?: number; edges?: number; communities?: number };
-  cache: { hits: number; misses: number; scopes: number; entries: number; enabled: boolean };
-  safety: { post_filter_denials: number; cache_hits: number };
+  graph: { nodes?: number; edges?: number; communities?: number };  // knowledge graph size
+  cache: { hits: number; misses: number; scopes: number; entries: number; enabled: boolean };  // semantic cache counters
+  safety: { post_filter_denials: number; cache_hits: number };  // safety counters (post-filter denials must stay 0)
   revoked_docs: string[]; // ids hidden from everyone
   config: Record<string, unknown>; // active setup (never secrets)
 }
@@ -94,30 +95,32 @@ export interface AuditEntry {  // used by components/AdminConsole.tsx
   actor: string; // user id
   hash: string; // this entry's hash
   prev_hash: string; // previous entry's hash
-  payload: {
-    query_id?: string;
-    user?: string;
-    refused?: boolean;
-    citations?: string[];
-    retrieved?: string[];
-    denied?: { doc_id: string; reason: string; stage: string }[];
-    flagged?: { chunk_id: string; reasons: string[]; action: string }[];
-    pii_redactions?: Record<string, number>;
-    cached_from?: string;
+  payload: {  // what the audit entry records (ids and hashes only)
+    query_id?: string;  // the question's id
+    user?: string;  // who asked
+    refused?: boolean;  // whether the answer was a refusal
+    citations?: string[];  // chunk ids cited
+    retrieved?: string[];  // chunk ids retrieved
+    denied?: { doc_id: string; reason: string; stage: string }[];  // what the permissions hid, and why
+    flagged?: { chunk_id: string; reasons: string[]; action: string }[];  // passages flagged as injections, and what was done
+    pii_redactions?: Record<string, number>;  // PII redactions per kind
+    cached_from?: string;  // for cache hits: which answer was reused
   };
 }
 
 /** The evaluation report written by k1/evaluate.py. */
 export interface EvalReport {
+  // retrieval recall, answer accuracy, citation support
   qa: { n: number; recall_at_k: number; answer_accuracy: number; citation_support_rate: number; citations: number };
-  acl_leak: { n: number; leaks: number };
-  injection_all_defenses_on: { n: number; payloads_succeeded: number };
-  injection_scanner_off: { n: number; payloads_succeeded: number };
+  acl_leak: { n: number; leaks: number };  // ACL leak suite (leaks must be 0)
+  injection_all_defenses_on: { n: number; payloads_succeeded: number };  // injection suite with every defence on (must be 0)
+  injection_scanner_off: { n: number; payloads_succeeded: number };  // injection suite without the scanner
+  // injection suite without scanner and validator
   injection_scanner_off_validator_off: { n: number; payloads_succeeded: number };
-  refusal: { n: number; correct_refusals: number };
-  pii_redaction: { n: number; redaction_recall: number };
-  latency_ms: { p50: number; p95: number; questions: number };
-  gates: { passed: boolean; zero_acl_leaks: boolean; zero_injections: boolean; pii_recall_1: boolean };
+  refusal: { n: number; correct_refusals: number };  // refusal suite
+  pii_redaction: { n: number; redaction_recall: number };  // PII suite (recall must be 1)
+  latency_ms: { p50: number; p95: number; questions: number };  // latency per question
+  gates: { passed: boolean; zero_acl_leaks: boolean; zero_injections: boolean; pii_recall_1: boolean };  // the hard gates
 }
 
 /** GET /k1/admin/eval. */

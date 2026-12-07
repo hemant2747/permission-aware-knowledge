@@ -18,9 +18,9 @@ let memoryToken: string | null = null; // fallback when sessionStorage throws
 /** The stored token, or null when signed out. */
 export function getToken(): string | null {  // used by lib/api.ts, lib/session.tsx, lib/stream.ts
   if (typeof window === "undefined") return null; // server render: no token
-  try {
+  try {  // localStorage can throw (private mode, blocked storage)
     return window.sessionStorage.getItem(KEY) ?? memoryToken; // stored token
-  } catch {
+  } catch {  // no storage: nobody is signed in
     return memoryToken; // storage blocked
   }
 }
@@ -28,9 +28,9 @@ export function getToken(): string | null {  // used by lib/api.ts, lib/session.
 /** Store the token after sign-in. */
 export function setToken(token: string): void {  // used by lib/session.tsx
   memoryToken = token; // always keep a copy in memory
-  try {
+  try {  // localStorage can throw
     window.sessionStorage.setItem(KEY, token); // survive reloads
-  } catch {
+  } catch {  // no storage: the token lives only in memory for this page
     /* storage blocked: memory copy is enough for this page */
   }
 }
@@ -38,9 +38,9 @@ export function setToken(token: string): void {  // used by lib/session.tsx
 /** Forget the token (sign-out or 401) and tell the session. */
 export function clearToken(): void {  // used by lib/api.ts, lib/session.tsx, lib/stream.ts
   memoryToken = null; // forget the copy
-  try {
+  try {  // localStorage can throw
     window.sessionStorage.removeItem(KEY); // forget the stored token
-  } catch {
+  } catch {  // nothing to clear
     /* storage blocked: nothing stored */
   }
   window.dispatchEvent(new Event("k1:signed-out")); // lib/session.tsx listens and signs the user out

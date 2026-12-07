@@ -1,4 +1,4 @@
-"use client";
+"use client";  // client component: holds the signed-in user in React state
 /**
  * lib/session.tsx - who is signed in, shared with every page through React context.
  *
@@ -34,30 +34,31 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   /** Ask the backend who the stored token belongs to (null when there is no valid token). */
   const fetchMe = useCallback(async (): Promise<Me | null> => {
     if (!getToken()) return null; // nobody signed in
-    try {
+    try {  // the token may be expired or revoked
       return await api<Me>("/auth/me"); // who the token belongs to
-    } catch {
+    } catch {  // invalid token: forget it, show the sign-in page
       return null; // invalid or expired (api() already cleared it on 401)
     }
-  }, []);
+  }, []);  // created once
 
-  useEffect(() => {
+  useEffect(() => {  // on first render: is a stored token still valid?
     let alive = true; // ignore the answer after unmount
-    fetchMe().then((me) => {
+    fetchMe().then((me) => {  // ask /auth/me who the token belongs to
       if (!alive) return; // unmounted
       setUser(me); // signed in or not
       setLoading(false); // done
     });
     const onSignedOut = () => setUser(null); // token cleared somewhere (401 or sign-out)
     window.addEventListener("k1:signed-out", onSignedOut); // see lib/session-store.ts
-    return () => {
+    return () => {  // cleanup: ignore a late answer after unmount
       alive = false; // stop
       window.removeEventListener("k1:signed-out", onSignedOut); // clean up
     };
-  }, [fetchMe]);
+  }, [fetchMe]);  // runs again only if fetchMe changes (never)
 
-  const signIn = useCallback(
-    async (userId: string) => {
+  const signIn = useCallback(  // sign in as a test user (dev mode)
+    async (userId: string) => {  // -> resolves once the user is known
+      // the backend signs a dev token for that user
       const res = await api<{ access_token: string }>(`/auth/dev-token?user=${encodeURIComponent(userId)}`, {
         method: "POST", // mint a dev token (ENV=local only)
         auth: false, // no token yet
@@ -67,14 +68,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       if (!me) throw new Error("Signed in, but the backend did not accept the token."); // should not happen
       setUser(me); // signed in
     },
-    [fetchMe],
+    [fetchMe],  // stable as long as fetchMe is
   );
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback(() => {  // forget the token and the user
     clearToken(); // forget the token (fires k1:signed-out, which clears the user)
-  }, []);
+  }, []);  // created once
 
   const value = useMemo(() => ({ user, loading, signIn, signOut }), [user, loading, signIn, signOut]); // stable object
+  // every component below can call useSession()
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

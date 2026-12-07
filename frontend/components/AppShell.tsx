@@ -1,4 +1,4 @@
-"use client";
+"use client";  // client component: reads the session and the current route
 /**
  * components/AppShell.tsx - the session provider and the top bar around every page.
  *
@@ -14,8 +14,8 @@
  * Uses    : lib/session.tsx (SessionProvider, useSession), next/navigation (usePathname, useRouter).
  */
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Suspense } from "react";
+import { usePathname, useRouter } from "next/navigation";  // current URL and navigation
+import { Suspense } from "react";  // wraps the parts that read the URL (Cache Components)
 import { SessionProvider, useSession } from "@/lib/session"; // who is signed in
 
 const NAV = [  // used here by Nav
@@ -27,10 +27,11 @@ const NAV = [  // used here by Nav
 
 /** The K1 mark: a page of text with a highlighted seal - the cited source. */
 function Mark() {  // used here by AppShell
-  return (
-    <svg className="brand-mark" viewBox="0 0 26 26" aria-hidden="true">
-      <rect x="3" y="2" width="15" height="20" rx="1" fill="var(--sheet)" stroke="currentColor" strokeWidth="2" />
-      <path d="M6.5 7h8M6.5 11h8M6.5 15h5" stroke="currentColor" strokeWidth="1.8" />
+  return (  // the small mark next to the name: a document with a highlighted dot
+    <svg className="brand-mark" viewBox="0 0 26 26" aria-hidden="true">{/* decorative: hidden from screen readers */}
+      <rect x="3" y="2" width="15" height="20" rx="1" fill="var(--sheet)" stroke="currentColor" strokeWidth="2" />{/* the page */}
+      <path d="M6.5 7h8M6.5 11h8M6.5 15h5" stroke="currentColor" strokeWidth="1.8" />{/* three lines of text */}
+      {/* the highlight: the passage that was cited */}
       <circle cx="19" cy="19" r="5" fill="var(--highlight)" stroke="currentColor" strokeWidth="2" />
     </svg>
   );
@@ -43,52 +44,54 @@ function Nav() {  // used here by AppShell
   const router = useRouter(); // navigation
   if (!user) return null; // sign-in page: brand only
 
-  return (
-    <>
-      <nav className="nav" aria-label="Main">
-        {NAV.filter((n) => !n.admin || user.is_admin).map((n) => {
+  return (  // navigation + who is signed in
+    <>{/* two siblings without a wrapper element */}
+      <nav className="nav" aria-label="Main">{/* the main navigation */}
+        {NAV.filter((n) => !n.admin || user.is_admin).map((n) => {  // Admin is only listed for administrators
           const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href); // current section
-          return (
+          return (  // one link
+            // aria-current marks the page you are on
             <Link key={n.href} href={n.href} className="nav-link" aria-current={active ? "page" : undefined}>
-              {n.label}
+              {n.label}{/* e.g. "Documents" */}
             </Link>
           );
         })}
       </nav>
-      <div className="whoami">
-        <span>
-          <span className="whoami-name">{user.name || user.id}</span> {user.title}
+      <div className="whoami">{/* right-hand side: the signed-in person */}
+        <span>{/* name and title */}
+          <span className="whoami-name">{user.name || user.id}</span> {user.title}{/* e.g. "Erin Walsh Intern" */}
         </span>
-        <button
-          type="button"
-          className="button-quiet"
-          onClick={() => {
+        <button  // sign out
+          type="button"  // not a form submit
+          className="button-quiet"  // quiet style
+          onClick={() => {  // on click
             signOut(); // forget the token
             router.replace("/login"); // back to the sign-in page
           }}
         >
-          Sign out
+          Sign out{/* the button's text */}
         </button>
       </div>
     </>
   );
 }
 
+// the frame around every page (used by app/layout.tsx)
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  return (
-    <SessionProvider>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <Link className="brand" href="/">
-            <Mark />
-            K1 knowledge desk
+  return (  // every page
+    <SessionProvider>{/* the signed-in user for every component below */}
+      <header className="topbar">{/* the top bar */}
+        <div className="topbar-inner">{/* aligned with the page content */}
+          <Link className="brand" href="/">{/* the name links to the Ask page */}
+            <Mark />{/* the mark */}
+            K1 knowledge desk{/* the product name */}
           </Link>
-          <Suspense fallback={null}>
-            <Nav />
+          <Suspense fallback={null}>{/* Nav reads the URL: rendered when the request is known */}
+            <Nav />{/* navigation + sign-out */}
           </Suspense>
         </div>
       </header>
-      <main>{children}</main>
+      <main>{children}</main>{/* the page's own content */}
     </SessionProvider>
   );
 }

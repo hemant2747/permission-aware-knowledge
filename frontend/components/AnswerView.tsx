@@ -1,4 +1,4 @@
-"use client";
+"use client";  // client component: hover state links answer and sources
 /**
  * components/AnswerView.tsx - one answer, read like an annotated document.
  *
@@ -13,7 +13,7 @@
  * Uses    : components/Marks.tsx, lib/format.ts, lib/types.ts.
  */
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { Fragment, useState } from "react";  // React list fragments and state
 import { departmentName, passageAnchor } from "@/lib/format"; // wording, links
 import type { AskResponse, DocumentRow } from "@/lib/types"; // payloads
 import { SensitivityMark } from "./Marks"; // sensitivity label
@@ -28,7 +28,7 @@ type Part = { kind: "text"; text: string } | { kind: "cite"; chunk: string } | {
 function parse(answer: string): Part[] {  // used here by AnswerView
   const parts: Part[] = []; // result
   let last = 0; // end of the previous token
-  for (const m of answer.matchAll(TOKEN)) {
+  for (const m of answer.matchAll(TOKEN)) {  // each citation or redaction marker in the answer
     const before = answer.slice(last, m.index); // text before this token
     if (before) parts.push({ kind: "text", text: m[1] ? before.replace(/\s+$/, "") : before }); // no gap before a number
     parts.push(m[1] ? { kind: "cite", chunk: m[1] } : { kind: "redacted", what: m[2].replace(/_/g, " ") }); // token
@@ -47,13 +47,14 @@ interface Props {  // used here by AnswerView
 export default function AnswerView({ id, response, docs }: Props) {  // used by components/AskDesk.tsx
   const [active, setActive] = useState<number | null>(null); // number being pointed at
 
-  if (response.refused) {
-    return (
-      <div className="refusal">
-        <p className="refusal-text">{response.answer}</p>
-        <p className="muted">
+  if (response.refused) {  // a refusal: the fixed sentence and what to do
+    return (  // refusal view
+      <div className="refusal">{/* styled by .refusal */}
+        <p className="refusal-text">{response.answer}</p>{/* the fixed refusal sentence */}
+        <p className="muted">{/* explanation */}
+          {/* why there is no answer ... */}
           K1 answers only from documents your groups and clearance allow, and it does not guess. If you think you
-          should be able to read the source, ask its owner for access.
+          should be able to read the source, ask its owner for access.{/* ... and what to do about it */}
         </p>
       </div>
     );
@@ -64,57 +65,59 @@ export default function AnswerView({ id, response, docs }: Props) {  // used by 
   for (const p of parts) if (p.kind === "cite" && !order.includes(p.chunk)) order.push(p.chunk); // number them
   const num = (chunk: string) => order.indexOf(chunk) + 1; // 1-based
 
-  return (
-    <div className="answer-grid">
-      <p className="answer">
-        {parts.map((p, i) => {
+  return (  // the answer view
+    <div className="answer-grid">{/* answer and sources side by side */}
+      <p className="answer">{/* the answer text */}
+        {parts.map((p, i) => {  // each piece: text, citation or redaction
           if (p.kind === "text") return <Fragment key={i}>{p.text}</Fragment>; // plain text
-          if (p.kind === "redacted")
-            return (
+          if (p.kind === "redacted")  // a redacted value
+            return (  // shown as a marked gap
+              // the tooltip says why
               <span key={i} className="redacted" title="Withheld by the personal-data policy for your groups">
-                {p.what} withheld
+                {p.what} withheld{/* e.g. "email withheld" */}
               </span>
             );
           const n = num(p.chunk); // its number
-          return (
-            <a
-              key={i}
-              href={`#note-${id}-${n}`}
-              className={active === n ? "cite cite-active" : "cite"}
-              aria-label={`Source ${n}`}
-              onMouseEnter={() => setActive(n)}
-              onMouseLeave={() => setActive(null)}
-              onFocus={() => setActive(n)}
-              onBlur={() => setActive(null)}
+          return (  // a citation number
+            <a  // links to its source note
+              key={i}  // React key
+              href={`#note-${id}-${n}`}  // the note below
+              className={active === n ? "cite cite-active" : "cite"}  // highlighted while its note is hovered
+              aria-label={`Source ${n}`}  // read as "Source 2"
+              onMouseEnter={() => setActive(n)}  // hover highlights the note
+              onMouseLeave={() => setActive(null)}  // and stops when the pointer leaves
+              onFocus={() => setActive(n)}  // keyboard focus does the same
+              onBlur={() => setActive(null)}  // and blur clears it
             >
-              {n}
+              {n}{/* the number */}
             </a>
           );
         })}
       </p>
-      <ol className="notes" aria-label="Sources">
-        {order.map((chunk, i) => {
+      <ol className="notes" aria-label="Sources">{/* the numbered sources */}
+        {order.map((chunk, i) => {  // each cited passage, in order of first use
           const n = i + 1; // note number
           const cite = response.citations.find((c) => c.chunk_id === chunk); // what the validator recorded
           const docId = cite?.doc_id ?? chunk.split("#")[0]; // document id
           const doc = docs.get(docId); // department, sensitivity (from the user's own document list)
-          return (
-            <li
-              key={chunk}
-              id={`note-${id}-${n}`}
-              className={active === n ? "note note-active" : "note"}
-              onMouseEnter={() => setActive(n)}
-              onMouseLeave={() => setActive(null)}
+          return (  // one note
+            <li  // the list item
+              key={chunk}  // React key: the chunk id
+              id={`note-${id}-${n}`}  // the citation links here
+              className={active === n ? "note note-active" : "note"}  // highlighted with its citation number
+              onMouseEnter={() => setActive(n)}  // hover highlights the citation
+              onMouseLeave={() => setActive(null)}  // and stops when the pointer leaves
             >
-              <span className="note-number">{n}</span>
-              <span>
+              <span className="note-number">{n}</span>{/* the number */}
+              <span>{/* title and metadata */}
+                {/* opens the document at the cited passage */}
                 <Link className="note-title" href={`/documents/${encodeURIComponent(docId)}#${passageAnchor(chunk)}`}>
-                  {cite?.title ?? doc?.title ?? docId}
+                  {cite?.title ?? doc?.title ?? docId}{/* the passage's title, else the document's, else its id */}
                 </Link>
-                <span className="note-meta">
-                  <span>{docId}</span>
-                  {doc && <span>{departmentName(doc.department)}</span>}
-                  {doc && <SensitivityMark level={doc.sensitivity} />}
+                <span className="note-meta">{/* document id, department, sensitivity */}
+                  <span>{docId}</span>{/* e.g. "fin-004" */}
+                  {doc && <span>{departmentName(doc.department)}</span>}{/* e.g. "Finance" */}
+                  {doc && <SensitivityMark level={doc.sensitivity} />}{/* e.g. "Restricted" */}
                 </span>
               </span>
             </li>

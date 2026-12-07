@@ -31,21 +31,22 @@ const ALLOWED = new Set(["k1", "auth", "ready", "health", "metrics"]); // backen
 /** Forward one request to the backend and stream the answer back. */
 async function proxy(request: NextRequest, ctx: RouteContext<"/api/[...path]">): Promise<Response> {
   const { path } = await ctx.params; // ["k1", "documents"]
+  // only the public API areas, and no "." / ".." segments
   if (!ALLOWED.has(path[0]) || path.some((p) => p === ".." || p === ".")) {
     return Response.json({ detail: "Not found" }, { status: 404 }); // only the public API, no path tricks
   }
   const target = `${BACKEND_URL}/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`; // keep the query
   const rid = request.headers.get("x-request-id") ?? crypto.randomUUID().replace(/-/g, "").slice(0, 12); // trace id
   const headers = new Headers({ "x-request-id": rid }); // always pass the id
-  for (const h of FORWARD) {
+  for (const h of FORWARD) {  // copy the allowed headers
     const v = request.headers.get(h); // header from the browser
     if (v && h !== "x-request-id") headers.set(h, v); // forward it
   }
   const t0 = performance.now(); // start timer
   const label = `rid=${rid} ${request.method} /${path.join("/")}`; // log prefix
-  try {
+  try {  // network errors and timeouts are answered below
     const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer(); // raw body
-    const res = await fetch(target, {
+    const res = await fetch(target, {  // forward to the backend
       method: request.method, // same method
       headers, // filtered headers
       body, // same body
@@ -56,19 +57,20 @@ async function proxy(request: NextRequest, ctx: RouteContext<"/api/[...path]">):
     const out = new Headers({ "x-request-id": res.headers.get("x-request-id") ?? rid }); // id back to the browser
     const type = res.headers.get("content-type"); // JSON normally, text/event-stream for streamed answers
     if (type) out.set("content-type", type); // keep it
-    if (type?.startsWith("text/event-stream")) {
+    if (type?.startsWith("text/event-stream")) {  // a streamed answer
       out.set("cache-control", "no-cache, no-transform"); // no-transform: never compressed (= buffered) on the way
       out.set("x-accel-buffering", "no"); // and not buffered by a reverse proxy in front of this server
     }
     const retry = res.headers.get("retry-after"); // 429 from the rate limit
     if (retry) out.set("retry-after", retry); // tell the browser when to try again
     return new Response(res.body, { status: res.status, headers: out }); // stream the body through
-  } catch (err) {
+  } catch (err) {  // the backend could not be reached in time
     const timedOut = err instanceof Error && err.name === "TimeoutError"; // AbortSignal.timeout fired
     log.error("proxy", `${label} failed after ${(performance.now() - t0).toFixed(1)}ms: ${String(err)}`); // the reason
-    const detail = timedOut
+    const detail = timedOut  // timeout or connection error
       ? "The backend took too long to answer." // timeout
       : `The backend is not reachable at ${BACKEND_URL}. Check logs/backend.log, or start it with ./start-all.sh.`; // down
+    // 504 for a timeout, 502 otherwise; the request id goes back to the browser
     return Response.json({ detail, request_id: rid }, { status: timedOut ? 504 : 502, headers: { "x-request-id": rid } });
   }
 }

@@ -23,14 +23,14 @@ interface Handlers {  // used here by askStream
 function parseMessage(raw: string): { event: string; data: unknown } | null {  // used here by askStream
   let event = "message"; // SSE default event name
   const data: string[] = []; // data lines (may be several)
-  for (const line of raw.split("\n")) {
+  for (const line of raw.split("\n")) {  // an SSE message is "event: x" and "data: {...}" lines
     if (line.startsWith("event:")) event = line.slice(6).trim(); // event name
     else if (line.startsWith("data:")) data.push(line.slice(5).trimStart()); // payload line
   }
   if (data.length === 0) return null; // comment or keep-alive
-  try {
+  try {  // the data part is JSON
     return { event, data: JSON.parse(data.join("\n")) }; // our payloads are JSON
-  } catch {
+  } catch {  // not JSON: keep the raw text
     return { event, data: data.join("\n") }; // keep raw text
   }
 }
@@ -43,19 +43,20 @@ export async function askStream(query: string, { onStep, signal }: Handlers = {}
   const token = getToken(); // stored at sign-in
   if (token) headers.Authorization = `Bearer ${token}`; // authenticate
   let res: Response; // the response
-  try {
+  try {  // network errors become an ApiError with status 0
+    // POST through the /api proxy, with the token; never cached
     res = await fetch("/api/k1/ask/stream", { method: "POST", headers, body: JSON.stringify({ query }), signal, cache: "no-store" });
-  } catch (e) {
+  } catch (e) {  // the frontend server is not reachable
     if (signal?.aborted) throw e; // cancelled on purpose: let the caller ignore it
     throw new ApiError(0, "The frontend server is not reachable. Is it still running?", rid); // network failure
   }
   const responseRid = res.headers.get("x-request-id") ?? rid; // the id the services logged
-  if (!res.ok || !res.body) {
+  if (!res.ok || !res.body) {  // an HTTP error before the stream started
     const text = await res.text(); // error body (JSON from FastAPI)
     let body: unknown = text; // parsed below
-    try {
+    try {  // its body explains why
       body = JSON.parse(text); // {"detail": "..."}
-    } catch {
+    } catch {  // no JSON body
       /* plain text */
     }
     if (res.status === 401) clearToken(); // expired: sign in again
@@ -63,17 +64,18 @@ export async function askStream(query: string, { onStep, signal }: Handlers = {}
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); // text chunks
   let buffer = ""; // incomplete message
-  for (;;) {
+  for (;;) {  // read the stream chunk by chunk until it ends
     const { value, done } = await reader.read(); // next chunk
     if (done) break; // stream ended
     buffer += value.replace(/\r\n/g, "\n"); // normalise line endings
     let cut: number; // end of the next complete message
-    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {  // one complete message per blank line
       const msg = parseMessage(buffer.slice(0, cut)); // one message
       buffer = buffer.slice(cut + 2); // rest
       if (!msg) continue; // nothing in it
       if (msg.event === "step") onStep?.(msg.data as StepEvent); // progress
       else if (msg.event === "answer") return msg.data as AskResponse; // done
+      // the backend could not finish the stream
       else if (msg.event === "error") throw new ApiError(502, "The answer could not be completed. Try again.", responseRid);
     }
   }

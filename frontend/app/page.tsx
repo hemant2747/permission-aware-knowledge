@@ -11,9 +11,9 @@ import AskDesk from "@/components/AskDesk"; // question + answers
 import Protected from "@/components/Protected"; // sign-in gate
 
 export default function Home() {  // Next.js renders it for /
-  return (
-    <Protected>
-      <AskDesk />
+  return (  // the Ask page
+    <Protected>{/* only for signed-in users */}
+      <AskDesk />{/* the question box and the answers */}
     </Protected>
   );
 }

@@ -16,7 +16,7 @@ type Level = "INFO" | "WARN" | "ERROR"; // levels used here (Python prints WARNI
 /** Local time as "YYYY-MM-DD HH:MM:SS,mmm" - the format Python's logging uses for %(asctime)s. */
 function stamp(d = new Date()): string {  // used here by write
   const p = (n: number, w = 2) => String(n).padStart(w, "0"); // zero padding
-  return (
+  return (  // "2026-12-07 17:49:02,123" - the same format as the Python services' logs
     `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` + // date
     `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())},${p(d.getMilliseconds(), 3)}` // time,ms
   );

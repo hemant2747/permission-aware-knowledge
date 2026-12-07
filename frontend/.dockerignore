@@ -1,5 +1,8 @@
 # keep the build context small and never copy local builds or secrets into the image
 node_modules
+# build output (rebuilt inside the image)
 .next
+# secrets
 .env*
+# npm crash logs
 npm-debug.log*

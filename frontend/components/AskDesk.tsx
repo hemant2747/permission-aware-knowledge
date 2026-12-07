@@ -1,4 +1,4 @@
-"use client";
+"use client";  // client component: input, streaming answers, state
 /**
  * components/AskDesk.tsx - the Ask page: the user's scope, the question box, and the answers of this visit.
  *
@@ -57,10 +57,11 @@ export default function AskDesk() {  // used by app/page.tsx
 
   /** Update one exchange by id. */
   function patch(id: string, change: Partial<Exchange> | ((e: Exchange) => Partial<Exchange>)) {
+    // update one exchange (an object, or a function of the old exchange)
     setExchanges((all) => all.map((e) => (e.id === id ? { ...e, ...(typeof change === "function" ? change(e) : change) } : e)));
   }
 
-  async function ask(text: string) {
+  async function ask(text: string) {  // ask one question: a new exchange, then stream steps and the answer into it
     const q = text.trim(); // without surrounding spaces
     if (q.length < 2 || busy) return; // nothing to ask, or already asking
     const id = `q${++counter.current}`; // new exchange
@@ -68,13 +69,13 @@ export default function AskDesk() {  // used by app/page.tsx
     setQuery(""); // ready for the next question
     abort.current = new AbortController(); // cancel on unmount
     const t0 = performance.now(); // start timer
-    try {
-      const response = await askStream(q, {
+    try {  // the stream may fail
+      const response = await askStream(q, {  // POST /k1/ask/stream through the proxy
         signal: abort.current.signal, // cancellation
         onStep: (step) => patch(id, (e) => ({ steps: [...e.steps, step] })), // progress
       });
       patch(id, { response, running: false, ms: performance.now() - t0 }); // done
-    } catch (e) {
+    } catch (e) {  // failed: show why, with the request id
       if (abort.current?.signal.aborted) return; // left the page
       patch(id, { error: errorText(e), running: false }); // show why
     }
@@ -82,70 +83,74 @@ export default function AskDesk() {  // used by app/page.tsx
 
   if (!user) return null; // Protected shows the sign-in message
 
-  return (
-    <>
-      <ScopeLine user={user} />
-      <form
-        className="ask"
-        onSubmit={(ev) => {
+  return (  // the Ask page
+    <>{/* siblings without a wrapper element */}
+      <ScopeLine user={user} />{/* whose permissions apply */}
+      <form  // the question form
+        className="ask"  // styled by .ask
+        onSubmit={(ev) => {  // on submit
           ev.preventDefault(); // no page reload
           void ask(query); // ask
         }}
       >
-        <label className="ask-label" htmlFor="question">
-          What do you need to know?
+        <label className="ask-label" htmlFor="question">{/* the visible label of the text box */}
+          What do you need to know?{/* the label's text */}
         </label>
-        <textarea
-          id="question"
-          className="ask-input"
-          rows={2}
-          maxLength={2000}
-          value={query}
-          placeholder="Ask about a policy, a process, a number…"
-          onChange={(ev) => setQuery(ev.target.value)}
-          onKeyDown={(ev) => {
-            if (ev.key === "Enter" && !ev.shiftKey) {
+        <textarea  // the question
+          id="question"  // matched by the label's htmlFor
+          className="ask-input"  // styled by .ask-input
+          rows={2}  // two lines high
+          maxLength={2000}  // the same limit as the backend
+          value={query}  // controlled input
+          placeholder="Ask about a policy, a process, a number…"  // an example of what to ask
+          onChange={(ev) => setQuery(ev.target.value)}  // keep the state in sync
+          onKeyDown={(ev) => {  // Enter asks, Shift+Enter adds a line
+            if (ev.key === "Enter" && !ev.shiftKey) {  // plain Enter
               ev.preventDefault(); // Enter asks; Shift+Enter makes a new line
               void ask(query); // ask
             }
           }}
         />
+        {/* disabled while answering or when the question is too short */}
         <button type="submit" className="button-primary" disabled={busy || query.trim().length < 2}>
-          {busy ? "Answering…" : "Ask"}
+          {busy ? "Answering…" : "Ask"}{/* the button's text */}
         </button>
+        {/* how to use the box */}
         <p className="ask-hint">Enter asks, Shift+Enter starts a new line. Answers use only documents you can read.</p>
       </form>
-      <ul className="tries" aria-label="Sample questions">
-        {TRIES.map((t) => (
-          <li key={t}>
-            <button type="button" className="try" disabled={busy} onClick={() => void ask(t)}>
-              {t}
+      <ul className="tries" aria-label="Sample questions">{/* sample questions */}
+        {TRIES.map((t) => (  // each sample
+          <li key={t}>{/* one item */}
+            <button type="button" className="try" disabled={busy} onClick={() => void ask(t)}>{/* asks it right away */}
+              {t}{/* the question's text */}
             </button>
           </li>
         ))}
       </ul>
 
-      {exchanges.length > 0 && (
-        <div className="exchanges">
-          {exchanges.map((e) => (
-            <article key={e.id} className="exchange" aria-busy={e.running}>
-              <p className="question">{e.query}</p>
-              {e.running && <StepLedger steps={e.steps} running />}
-              {e.error && <p className="notice notice-error">{e.error}</p>}
-              {e.response && <AnswerView id={e.id} response={e.response} docs={docs} />}
-              {e.response && (
-                <>
-                  <p className="receipt">
-                    {e.ms !== undefined && <span>Answered in {ms(e.ms)}</span>}
+      {exchanges.length > 0 && (  // once something was asked
+        <div className="exchanges">{/* the conversation, newest first */}
+          {exchanges.map((e) => (  // each question asked
+            <article key={e.id} className="exchange" aria-busy={e.running}>{/* busy while its answer streams */}
+              <p className="question">{e.query}</p>{/* the question as asked */}
+              {e.running && <StepLedger steps={e.steps} running />}{/* live progress while it runs */}
+              {e.error && <p className="notice notice-error">{e.error}</p>}{/* an error, if any */}
+              {e.response && <AnswerView id={e.id} response={e.response} docs={docs} />}{/* the answer with numbered sources */}
+              {e.response && (  // after the answer
+                <>{/* siblings without a wrapper */}
+                  <p className="receipt">{/* the receipt line under the answer */}
+                    {e.ms !== undefined && <span>Answered in {ms(e.ms)}</span>}{/* how long it took */}
+                    {/* cache hits say so */}
                     {e.response.cached && <span>Reused a recent answer given to someone with the same access</span>}
-                    <span>
+                    <span>{/* the audit entry */}
+                      {/* its hash (short form): the audit chain proves what was answered */}
                       Audit receipt <span className="receipt-hash">{shortHash(e.response.audit_hash)}</span>
                     </span>
                   </p>
-                  {e.steps.length > 0 && (
-                    <details className="details">
-                      <summary className="details-summary">How this answer was checked</summary>
-                      <StepLedger steps={e.steps} running={false} />
+                  {e.steps.length > 0 && (  // the steps, folded away
+                    <details className="details">{/* closed by default */}
+                      <summary className="details-summary">How this answer was checked</summary>{/* the summary line */}
+                      <StepLedger steps={e.steps} running={false} />{/* the finished steps */}
                     </details>
                   )}
                 </>

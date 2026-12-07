@@ -15,16 +15,16 @@ import "@fontsource-variable/public-sans"; // interface face, weights 100-900
 import "./globals.css"; // tokens and component styles
 import AppShell from "@/components/AppShell"; // session + top bar
 
-export const metadata: Metadata = {
+export const metadata: Metadata = {  // the browser tab's title and description for every page
   title: { default: "K1 knowledge desk", template: "%s - K1 knowledge desk" }, // browser tab titles
   description: "Answers from the company documents you are allowed to read, with every sentence cited.", // description
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {  // Next.js renders it for /
-  return (
-    <html lang="en">
-      <body>
-        <AppShell>{children}</AppShell>
+  return (  // the HTML shell of every page
+    <html lang="en">{/* English content */}
+      <body>{/* the page body */}
+        <AppShell>{children}</AppShell>{/* the top bar and navigation around the page's content */}
       </body>
     </html>
   );

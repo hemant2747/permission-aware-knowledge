@@ -35,7 +35,7 @@ function Env-Value($name, $default) {   # the shell's value, else the last NAME=
   if ([string]::IsNullOrEmpty($v)) { return $default } else { return $v }
 }
 # the log folder: LOG_DIR from the shell, else where start-all wrote this run's logs (.run\log-dir), else LOG_DIR in
-# .env (relative = relative to this repository), default logs
+# .env (relative = relative to this repository), default logs - always inside this repository (like start-all.ps1)
 $noted = Join-Path (Join-Path $Root ".run") "log-dir"
 $logSetting = [Environment]::GetEnvironmentVariable("LOG_DIR")
 if ([string]::IsNullOrEmpty($logSetting) -and (Test-Path $noted)) { $logSetting = (Get-Content $noted | Select-Object -First 1) }
@@ -43,6 +43,9 @@ if ([string]::IsNullOrEmpty($logSetting)) { $logSetting = Env-Value "LOG_DIR" "l
 $logSetting = $logSetting.Trim().Replace("/", "\")
 if (-not [System.IO.Path]::IsPathRooted($logSetting)) { $logSetting = Join-Path $Root $logSetting }
 $LogDir = [System.IO.Path]::GetFullPath($logSetting)                       # where start-all.ps1 wrote the logs
+if (-not $LogDir.TrimEnd("\").StartsWith("$Root\", [System.StringComparison]::OrdinalIgnoreCase)) {
+  $LogDir = Join-Path $Root "logs"                                          # never outside this repository
+}
 function Port-Of($s) {   # the port a service listens on
   switch ($s) { "agent" { Env-Value "AGENT_PORT" "8110" } "backend" { Env-Value "BACKEND_PORT" "8010" } "frontend" { Env-Value "FRONTEND_PORT" "3010" } }
 }

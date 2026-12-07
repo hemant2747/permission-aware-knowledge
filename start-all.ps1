@@ -92,10 +92,15 @@ foreach ($line in (Get-Content ".env")) {                       # export KEY=VAL
 }
 function E($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ([string]::IsNullOrEmpty($v)) { return $default } return $v }
 
-# LOG_DIR from the shell or .env: relative = relative to this repository, absolute (E:\DEC-PROJECT-2026\logs) = there
+# LOG_DIR from the shell or .env, relative to this repository. The logs always stay inside this repository: a folder
+# outside it (an absolute path elsewhere, or ..\ climbing out) is ignored with a warning and logs\ is used.
 $logSetting = (E "LOG_DIR" "logs").Replace("/", "\")
 if (-not [System.IO.Path]::IsPathRooted($logSetting)) { $logSetting = Join-Path $Root $logSetting }
-$LogDir = [System.IO.Path]::GetFullPath($logSetting)                     # absolute, normalised
+$LogDir = [System.IO.Path]::GetFullPath($logSetting)                     # absolute, normalised (.. resolved)
+if (-not $LogDir.TrimEnd("\").StartsWith("$Root\", [System.StringComparison]::OrdinalIgnoreCase)) {
+  Warn "LOG_DIR=$(E 'LOG_DIR' '') is outside this repository - ignored, the logs go to $Root\logs"
+  $LogDir = Join-Path $Root "logs"                              # the default
+}
 $env:LOG_DIR = $LogDir                                          # the same folder for every tool started from here
 $Logs = if ($LogDir.StartsWith("$Root\", [System.StringComparison]::OrdinalIgnoreCase)) { $LogDir.Substring($Root.Length + 1) } else { $LogDir }
 Ensure-Dirs                                                     # log folder and .run\

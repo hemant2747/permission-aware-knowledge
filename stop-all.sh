@@ -40,14 +40,26 @@ env_val() {   # env_val <NAME>: the shell's value, else the last NAME=... line o
   printf '%s' "$v"
 }
 
+inside_repo() {   # inside_repo <absolute path>: true when it is a folder below this repository (no .. segments)
+  local p="$1" r="$ROOT"
+  while [ "${p#*/./}" != "$p" ]; do p="${p//\/.\//\/}"; done   # ./logs -> logs (harmless)
+  case "/$p/" in */../*) return 1 ;; esac               # logs/../../x would climb out
+  if [ "$WINDOWS" = 1 ]; then                           # Windows paths ignore case (E:\X = e:\x)
+    p="$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]')"; r="$(printf '%s' "$r" | tr '[:upper:]' '[:lower:]')"
+  fi
+  case "$p" in "$r"/?*) return 0 ;; *) return 1 ;; esac
+}
+
 log_dir() {   # the log folder: LOG_DIR from the shell, else where start-all wrote this run's logs (.run/log-dir),
-               # else LOG_DIR in .env (relative = relative to this repository), default logs
+               # else LOG_DIR in .env (relative = relative to this repository), default logs - always inside this
+               # repository (a folder outside it is ignored, like start-all.sh does)
   local d="${LOG_DIR:-}"
   if [ -z "$d" ] && [ -s "$RUN_DIR/log-dir" ]; then d="$(head -n 1 "$RUN_DIR/log-dir" | tr -d '\r')"; fi
   [ -n "$d" ] || d="$(env_val LOG_DIR)"; d="${d:-logs}"
   d="${d//\\//}"                                        # E:\x\logs -> E:/x/logs
   case "$d" in /*|[A-Za-z]:/*) ;; *) d="$ROOT/$d" ;; esac  # absolute stays, relative is anchored at the repository
   if [ "$WINDOWS" = 1 ] && command -v cygpath >/dev/null 2>&1; then d="$(cygpath -u "$d")"; fi   # E:/x -> /e/x
+  inside_repo "$d" || d="$ROOT/logs"                      # never outside this repository
   printf '%s' "$d"
 }
 

@@ -32,9 +32,8 @@
 # Needs    : Python 3.10+, Node.js 20.9+, and Ollama when .env selects it (LLM_PROVIDER / EMBEDDING_PROVIDER).
 # Settings : .env at the repo root (FRONTEND_PORT, BACKEND_PORT, AGENT_PORT, ... see .env.example).
 #            Variables already set in your shell win over .env (same rule as the Python services).
-# Logs dir : LOG_DIR in .env or the shell (default logs = <repo>/logs; a relative path is relative to this repository,
-#            an absolute one such as E:/DEC-PROJECT-2026/logs puts the three logs outside it). The launcher
-#            E:\DEC-PROJECT-2026\start-k1.sh sets it that way.
+# Logs dir : LOG_DIR in .env or the shell (default logs = <repo>/logs), relative to this repository. The logs always
+#            stay inside this repository: a LOG_DIR outside it is ignored (with a warning) and logs/ is used.
 # Files    : <LOG_DIR>/*.log (appended), .run/*.pid (process ids for stop-all.sh), ai/.venv, backend/.venv,
 #            frontend/node_modules.
 # Generated: logs/, ai/data/ and backend/data/ can be deleted at any time, also while the stack runs:
@@ -122,14 +121,28 @@ load_env() {   # export KEY=VALUE lines of .env, unless already set in the shell
   done < .env
 }
 
-resolve_log_dir() {   # LOG_DIR from the shell or .env -> absolute folder (relative = relative to this repository)
+inside_repo() {   # inside_repo <absolute path>: true when it is a folder below this repository (no .. segments)
+  local p="$1" r="$ROOT"
+  while [ "${p#*/./}" != "$p" ]; do p="${p//\/.\//\/}"; done   # ./logs -> logs (harmless)
+  case "/$p/" in */../*) return 1 ;; esac               # logs/../../x would climb out
+  if [ "$WINDOWS" = 1 ]; then                           # Windows paths ignore case (E:\X = e:\x)
+    p="$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]')"; r="$(printf '%s' "$r" | tr '[:upper:]' '[:lower:]')"
+  fi
+  case "$p" in "$r"/?*) return 0 ;; *) return 1 ;; esac
+}
+
+resolve_log_dir() {   # LOG_DIR from the shell or .env -> absolute folder inside this repository (default <repo>/logs)
   local d="${LOG_DIR:-logs}"                              # default: <repo>/logs
   d="${d//\\//}"                                        # E:\x\logs -> E:/x/logs (Windows style from .env)
-  case "$d" in /*|[A-Za-z]:/*) ;; *) d="$ROOT/$d" ;; esac  # absolute stays, relative is anchored at the repository
+  case "$d" in /*|[A-Za-z]:/*) ;; *) d="$ROOT/$d" ;; esac  # relative is anchored at the repository
   if [ "$WINDOWS" = 1 ] && command -v cygpath >/dev/null 2>&1; then d="$(cygpath -u "$d")"; fi   # E:/x -> /e/x
+  if ! inside_repo "$d"; then                             # nothing is ever written outside this repository
+    warn "LOG_DIR=$LOG_DIR is outside this repository - ignored, the logs go to $ROOT/logs"
+    d="$ROOT/logs"                                        # the default
+  fi
   mkdir -p "$d" || die "cannot create the log folder $d (LOG_DIR)"
   LOG_DIR="$(cd "$d" && pwd)"; export LOG_DIR             # absolute; exported so tools see the same folder
-  LOGS="${LOG_DIR#"$ROOT"/}"                              # "logs" inside the repository, the full path elsewhere
+  LOGS="${LOG_DIR#"$ROOT"/}"                              # "logs" (relative to the repository) for messages
 }
 
 # ----------------------------------------------------------------------------- process helpers

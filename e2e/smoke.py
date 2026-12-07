@@ -22,7 +22,6 @@ Outcome
 
 Usage
     ./start-all.sh && python e2e/smoke.py                          (default http://127.0.0.1:3010)
-    LOG_DIR=E:/DEC-PROJECT-2026/logs python e2e/smoke.py              (logs outside the repository)
     python e2e/smoke.py --url http://127.0.0.1:3010 --timeout 600     (a local LLM answers slowly)
 
 Used by
@@ -49,7 +48,7 @@ FALCON = "What is the maximum enterprise value approved for Project Falcon?"  # 
 def setting(name: str, default: str) -> str:
     """A setting the way the services read it: environment variable first, then the root .env, then the default."""
     if os.environ.get(name):  # the shell wins
-        return os.environ[name]  # e.g. LOG_DIR exported by the start-k1 launcher in E:\DEC-PROJECT-2026
+        return os.environ[name]  # e.g. LLM_PROVIDER=ollama for one run
     env = ROOT / ".env"  # shared configuration
     if env.exists():  # created by start-all on the first run
         for line in env.read_text(encoding="utf-8").splitlines():  # KEY=value lines
@@ -58,19 +57,33 @@ def setting(name: str, default: str) -> str:
     return default  # not configured
 
 
+def _inside(value: str) -> Path | None:
+    """value as a folder inside this repository (relative = relative to it), or None when it points outside -
+    start-all.* never write the logs outside the repository, so neither do the checks look there."""
+    value = value.strip().replace("\\", "/")  # Windows separators from .env / .run/log-dir
+    if os.name != "nt" and len(value) > 2 and value[1] == ":" and value[0].isalpha():  # E:/x read on Linux / macOS
+        return None  # a Windows drive path is outside this repository here (start-all.sh does the same)
+    d = Path(value)  # the folder
+    d = d if d.is_absolute() else ROOT / d  # relative is anchored at the repository
+    try:  # resolve() removes .. segments, so logs/../../x is caught
+        inside = d.resolve().relative_to(ROOT.resolve())  # raises ValueError outside the repository
+    except ValueError:  # outside
+        return None  # ignored, like start-all does
+    return d if inside.parts else None  # the repository itself is not a log folder
+
+
 def log_dir() -> Path:
-    """The folder start-all writes the logs to: LOG_DIR from the shell, else what start-all noted for the running
-    stack in .run/log-dir (the E:\\DEC-PROJECT-2026 launcher moves the logs there), else LOG_DIR in .env, else logs/
-    (relative = relative to the repository)."""
-    if not os.environ.get("LOG_DIR"):  # the shell did not say
-        try:  # written by start-all on every start
-            noted = (ROOT / ".run" / "log-dir").read_text(encoding="utf-8").strip()  # absolute folder of this run
-        except OSError:  # not started by start-all (or .run/ deleted)
-            noted = ""  # fall back to the settings
-        if noted:  # the running stack's folder
-            return Path(noted)  # absolute
-    d = Path(setting("LOG_DIR", "logs").replace("\\", "/"))  # Windows separators from .env
-    return d if d.is_absolute() else ROOT / d  # absolute stays, relative is anchored at the repository
+    """The folder start-all writes the logs to - always inside this repository: LOG_DIR from the shell, else what
+    start-all noted for the running stack in .run/log-dir, else LOG_DIR in .env, else logs/."""
+    try:  # written by start-all on every start
+        noted = (ROOT / ".run" / "log-dir").read_text(encoding="utf-8").strip()  # absolute folder of this run
+    except OSError:  # not started by start-all (or .run/ deleted)
+        noted = ""  # fall back to the settings
+    for value in (os.environ.get("LOG_DIR", ""), noted, setting("LOG_DIR", "logs")):  # first usable one wins
+        d = _inside(value) if value.strip() else None  # outside the repository -> skipped
+        if d is not None:  # found
+            return d  # e.g. <repo>/logs
+    return ROOT / "logs"  # the default
 
 
 def call(base: str, method: str, path: str, token: str | None = None, body: dict | None = None,

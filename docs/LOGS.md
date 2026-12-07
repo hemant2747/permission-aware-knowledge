@@ -3,11 +3,10 @@
 One log file per service, written while `start-all.sh` / `start-all.ps1` runs the stack. The folder is generated and
 not in git, and you can delete it **at any time, also while everything runs**: it comes back by itself.
 
-**Where.** `logs/` in this repository by default. `LOG_DIR` (in `.env` or the shell) moves it: a path relative to the
-repository, or an absolute one. The launcher in `E:\DEC-PROJECT-2026` (`start-k1.sh` / `start-k1.ps1`, settings in
-`E:\DEC-PROJECT-2026\.env`) sets `LOG_DIR` so the three files below land in `E:\DEC-PROJECT-2026\logs\`;
-`stop-k1.*` writes the `stopped` lines there too. The end-to-end checks read the same setting
-(`LOG_DIR=E:/DEC-PROJECT-2026/logs python e2e/smoke.py`).
+**Where.** `logs/` in this repository. `LOG_DIR` (in `.env` or the shell) can rename it, relative to the repository
+(`LOG_DIR=logs/k1`, say). The logs always stay inside the repository: a `LOG_DIR` outside it - an absolute path
+elsewhere, or `..` climbing out - is ignored with a warning and `logs/` is used. `stop-all.*` and the end-to-end
+checks apply the same rule.
 
 Files are **appended**: each start adds a line like `===== 2026-12-06 11:02:10 agent starting (start-all.sh) =====`
 and `stop-all.*` adds a `stopped` line, so earlier runs stay readable. When a file grows past `LOG_MAX_MB` (default 20)
@@ -31,9 +30,8 @@ opens the file for each line and closes it again, so:
 - nothing holds the files open, so on Windows you can delete `logs/` in Explorer while everything runs.
 
 The process ids that `stop-all.*` needs are kept in `.run/` (not in `logs/`), so deleting `logs/` never stops
-`stop-all` from finding the services. `.run/log-dir` records where the running stack writes its logs (also when the
-`E:\DEC-PROJECT-2026` launcher moved them with `LOG_DIR`), so `stop-all.*`, `e2e/smoke.py` and `e2e/recreate.py`
-use the same folder without `LOG_DIR` being set in your shell. Even without pid files (an older version kept them in `logs/.pids/`),
+`stop-all` from finding the services. `.run/log-dir` records where the running stack writes its logs, so
+`stop-all.*`, `e2e/smoke.py` and `e2e/recreate.py` use the same folder without `LOG_DIR` being set in your shell. Even without pid files (an older version kept them in `logs/.pids/`),
 `stop-all` finds the K1 services by their ports and stops only processes that belong to this repository.
 
 ## One request across the services

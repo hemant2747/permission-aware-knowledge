@@ -678,7 +678,7 @@ embeddings changed), `python -m scripts.doctor` inside `ai/`.
 | `OTEL_ENDPOINT` | - | ai | OpenTelemetry export |
 | `DATA_DIR` | ai/data | ai | working data (tests point it at a temp folder) |
 | `USERS_FILE`, `GROUP_MAP_FILE` | backend/data/... | backend | dev users, Entra group names |
-| `LOG_DIR` | logs | start-all, stop-all, e2e | folder of the three logs (relative to the repository, or absolute) |
+| `LOG_DIR` | logs | start-all, stop-all, e2e | folder of the three logs, relative to the repository (outside it: ignored) |
 | `LOG_MAX_MB` | 20 | start-all, run_logged | log rotation size |
 
 ---
@@ -903,9 +903,8 @@ process exits while starting, the script prints the end of its log and stops. Ea
 service by its port and stop it only if it is this repository's K1 service.
 
 **Logs.** Appended to `logs/agent.log`, `logs/backend.log`, `logs/frontend.log` with a `===== ... starting =====`
-line per start; rotation at `LOG_MAX_MB`. `LOG_DIR` moves the three files elsewhere (relative to the repository, or
-absolute); the launcher in `E:\DEC-PROJECT-2026` (`start-k1.*` / `stop-k1.*` + its `.env`) uses that to keep K1's
-logs in `E:\DEC-PROJECT-2026\logs\`. One format everywhere, linked by the request id:
+line per start; rotation at `LOG_MAX_MB`. `LOG_DIR` renames the folder, relative to the repository; a folder outside
+the repository is ignored, so nothing is ever written outside it. One format everywhere, linked by the request id:
 
 ```text
 2026-12-06 11:02:13,095 INFO  [frontend] proxy: rid=7f3a9c01d2e4 POST /k1/ask 200 470.2ms

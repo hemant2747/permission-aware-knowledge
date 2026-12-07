@@ -187,10 +187,9 @@ stay hard.
 
 ## Logs
 
-Each service appends to its own file in `logs/` ([docs/LOGS.md](docs/LOGS.md)) - or in the folder `LOG_DIR` names
-(in `.env` or the shell; relative to this repository, or absolute). The launcher one level up,
-`E:\DEC-PROJECT-2026\start-k1.sh` / `start-k1.ps1` with its own `.env`, starts K1 with the logs in
-`E:\DEC-PROJECT-2026\logs\` (`stop-k1.sh` / `stop-k1.ps1` stops it). The same request id travels through all three,
+Each service appends to its own file in `logs/` inside this repository ([docs/LOGS.md](docs/LOGS.md)). `LOG_DIR`
+(in `.env` or the shell) can rename that folder, relative to this repository; a folder outside the repository is
+ignored, so K1 never writes anything outside its own folder. The same request id travels through all three,
 so one question can be followed end to end:
 
 ```text
@@ -220,7 +219,7 @@ A question that arrives while a repair runs waits for it, so it never searches a
 does not come back: deleting `ai/data/` starts a new audit chain.
 
 `python e2e/recreate.py --yes` proves it on the running stack, one scenario at a time - the vector store, the
-graph, the corpus, `backend/data/`, the logs (also when `LOG_DIR` points outside the repository) and all of them
+graph, the corpus, `backend/data/`, the logs and all of them
 together - each deleted while running and back without a request. Deleted while K1 is stopped, they are all
 recreated by the next start. The local profiles keep no `checkpoints.sqlite` (`CHECKPOINTER=memory`), so on Windows
 nothing in `ai\data` is held open and the whole folder can be deleted while K1 runs.

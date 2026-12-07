@@ -2,9 +2,9 @@
 
 Purpose
     The generated folders may be deleted at any time, also while everything runs. This script proves it on the
-    running stack (started with start-all.sh / start-all.ps1, or start-k1 in E:\\DEC-PROJECT-2026), one scenario at
-    a time. Each scenario deletes something, then waits WITHOUT sending a request until the services' background
-    checks (every FOLDER_CHECK_SECONDS, default 5) have put it back:
+    running stack (started with start-all.sh / start-all.ps1), one scenario at a time. Each scenario deletes
+    something, then waits WITHOUT sending a request until the services' background checks (every
+    FOLDER_CHECK_SECONDS, default 5) have put it back:
 
         vectors     the vector store folder (VECTOR_DIR, e.g. ai/data/vectors-ollama)  -> re-embedded by the agent
         graph       ai/data/graph/ (the knowledge graph)                               -> rebuilt by the agent
@@ -112,7 +112,7 @@ def rel(p: Path) -> str:
     """A path for the output: relative to the repository when it is inside it."""
     try:  # inside the repository
         return str(p.relative_to(ROOT))  # e.g. ai/data/graph
-    except ValueError:  # LOG_DIR outside it (E:\\DEC-PROJECT-2026\\logs)
+    except ValueError:  # not expected: start-all keeps everything inside the repository
         return str(p)  # absolute
 
 

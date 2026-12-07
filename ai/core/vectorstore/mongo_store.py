@@ -36,10 +36,11 @@ import numpy as np  # exact cosine in client mode
 
 from .base import EmbeddingMismatch, Hit, Record, prefix_filter  # shared contract
 
+# used here by MongoVectorStore._wait_queryable
 log = logging.getLogger(__name__)  # logger "core.vectorstore.mongo_store"
 
 
-def mongo_client(uri: str):
+def mongo_client(uri: str):  # tested in test_platform.py
     """Create a MongoDB client. 'mongomock://' gives an in-memory fake for unit tests."""
     if uri.startswith("mongomock://"):  # tests: no server needed
         import mongomock  # in-memory fake MongoDB
@@ -51,10 +52,11 @@ def mongo_client(uri: str):
     return MongoClient(uri, maxPoolSize=50, serverSelectionTimeoutMS=5000, retryWrites=True, appname="k1-knowledge")
 
 
-class MongoVectorStore:
+class MongoVectorStore:  # tested in test_platform.py
     """Vector store backed by one MongoDB collection."""
 
     # keyword-only options after *
+    # tested in test_platform.py
     def __init__(self, collection: str, *, client, db: str, fingerprint: str, dim: int, mode: str = "atlas",
                  index_name: str = "vector_index", filter_fields: list[str] | None = None):
         self.collection = collection  # e.g. "kb"
@@ -66,18 +68,20 @@ class MongoVectorStore:
         self._indexes_ok = False  # ensure_indexes() runs once per process
         self._versions = self.db["store_versions"]  # {_id: <collection>, version: n}: shared by every process
 
+    # used by agent_api/routes.py (_scope, admin_ingest, admin_stats); core/bootstrap.py (ingest); core/retrieval.py (bm25_for);
+    #   tested in test_platform.py
     @property
     def version(self) -> int:
         """Write counter kept in MongoDB, so an ingest run by another process also invalidates caches here."""
         doc = self._versions.find_one({"_id": self.collection})  # one small document per collection
         return int(doc["version"]) if doc else 0  # 0 before the first write
 
-    def _bump(self) -> None:
+    def _bump(self) -> None:  # used here by MongoVectorStore.delete, MongoVectorStore.reset, MongoVectorStore.upsert
         """Increase the write counter after a change (BM25 index and semantic cache key on it)."""
         self._versions.update_one({"_id": self.collection}, {"$inc": {"version": 1}}, upsert=True)  # atomic
 
     # ------------------------------------------------------------------ setup
-    def _check(self) -> None:
+    def _check(self) -> None:  # used here by MongoVectorStore.search, MongoVectorStore.upsert
         """Refuse to mix vectors from different embedding models (looks at any stored document)."""
         doc = self.coll.find_one({"embedding_fp": {"$exists": True}}, {"embedding_fp": 1})  # any stored document
         if doc and doc["embedding_fp"] != self.fingerprint:  # stored with another model
@@ -85,13 +89,14 @@ class MongoVectorStore:
                 f"MongoDB collection '{self.collection}' holds vectors from '{doc['embedding_fp']}', the current config is "
                 f"'{self.fingerprint}'. Rebuild it: python -m scripts.ingest_knowledge --force")
 
+    # used by agent_api/main.py (ready); scripts/doctor.py (main)
     @property
     def stored_fingerprint(self) -> str | None:
         """Fingerprint of the stored vectors, or None for an empty collection."""
         doc = self.coll.find_one({"embedding_fp": {"$exists": True}}, {"embedding_fp": 1})  # any stored document
         return doc["embedding_fp"] if doc else None  # None when empty
 
-    def ensure_indexes(self) -> None:
+    def ensure_indexes(self) -> None:  # used by core/ingest.py (ingest); used here by MongoVectorStore.upsert
         """Idempotent: B-tree indexes for filter fields, plus the vector search index in atlas mode."""
         if self._indexes_ok:  # already done in this process
             return  # nothing to do
@@ -112,7 +117,7 @@ class MongoVectorStore:
             self._wait_queryable()  # index builds asynchronously; wait so the next search works
         self._indexes_ok = True  # remember for this process
 
-    def _wait_queryable(self, timeout_s: int = 120) -> None:
+    def _wait_queryable(self, timeout_s: int = 120) -> None:  # used here by MongoVectorStore.ensure_indexes
         """Poll until the vector index reports queryable (or give up after timeout_s with a warning)."""
         deadline = time.time() + timeout_s  # give up after timeout_s
         while time.time() < deadline:  # poll
@@ -123,7 +128,7 @@ class MongoVectorStore:
         log.warning("vector index %s not queryable after %ss", self.index_name, timeout_s)  # searches may fail until it is ready
 
     # ------------------------------------------------------------------ writes
-    def upsert(self, records: list[Record]) -> int:
+    def upsert(self, records: list[Record]) -> int:  # used by core/ingest.py (ingest); tested in test_platform.py
         """Insert or replace documents by _id."""
         self._check()  # do not mix embedding spaces
         for r in records:  # each record
@@ -140,19 +145,20 @@ class MongoVectorStore:
             self._bump()  # new version
         return len(records)  # how many were written
 
-    def delete(self, filter: dict) -> int:
+    def delete(self, filter: dict) -> int:  # used by core/ingest.py (ingest)
         """Delete documents whose metadata matches the filter."""
         n = self.coll.delete_many(prefix_filter(filter)).deleted_count  # number deleted
         if n:  # something changed
             self._bump()  # new version
         return n  # how many were removed
 
-    def reset(self) -> None:
+    def reset(self) -> None:  # used by core/bootstrap.py (ingest); tested in test_platform.py
         """Delete every document (ingest --force). The vector index itself is kept."""
         self.coll.delete_many({})  # keep the collection and its indexes
         self._bump()  # new version
 
     # ------------------------------------------------------------------ reads
+    # used by core/retrieval.py (retrieve); k1/agents.py (deny_probe)
     def search(self, vector: list[float], k: int, filter: dict | None = None) -> list[Hit]:
         """Top-k by cosine similarity, optionally filtered."""
         self._check()  # query vectors must come from the same model
@@ -187,11 +193,15 @@ class MongoVectorStore:
         return [Record(str(docs[i]["_id"]), docs[i]["text"], docs[i].get("metadata", {}), docs[i].get("embedding"))
                 for i in ids if i in docs]
 
+    # used by agent_api/routes.py (admin_stats, document, documents); core/graphrag.py (build_graph); core/ingest.py (ingest);
+    #   core/retrieval.py (__init__); k1/agents.py (graph_context); tested in test_k1.py, test_platform.py
     def iter_records(self, filter: dict | None = None) -> Iterator[Record]:
         """Iterate over (matching) documents without their vectors."""
         for d in self.coll.find(prefix_filter(filter), {"text": 1, "metadata": 1}):  # each matching document
             yield Record(str(d["_id"]), d["text"], d.get("metadata", {}))  # as a Record
 
+    # used by agent_api/routes.py (admin_stats); core/bootstrap.py (_stale_stores, ingest, needs_ingest); core/ingest.py (ingest);
+    #   scripts/doctor.py (acl_ok, main); tested in test_platform.py
     def count(self, filter: dict | None = None) -> int:
         """Number of (matching) documents."""
         return self.coll.count_documents(prefix_filter(filter))  # server-side count

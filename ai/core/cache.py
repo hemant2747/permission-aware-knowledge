@@ -38,6 +38,7 @@ import numpy as np  # similarity
 from .config import get_settings  # cache switches
 
 
+# used by agent_api/routes.py (_scope); tested in test_platform.py
 def scope_fingerprint(tenant: str, groups: list[str], clearance: int, index_version: int,
                       revoked: list[str] | None = None) -> str:
     """Hash of everything that decides what a user may see; part of every cache key."""
@@ -46,6 +47,7 @@ def scope_fingerprint(tenant: str, groups: list[str], clearance: int, index_vers
     return hashlib.sha256(raw.encode()).hexdigest()[:16]  # short, opaque key
 
 
+# used here by SemanticCache.__init__, SemanticCache.put
 @dataclass
 class _Entry:
     """One cached answer."""
@@ -55,9 +57,10 @@ class _Entry:
     expires: float  # time.time() after which the entry is ignored
 
 
-class SemanticCache:
+class SemanticCache:  # used by agent_api/routes.py (cache); tested in test_platform.py
     """Answers bucketed by permission scope; a hit needs the same scope AND a near-identical question."""
 
+    # used by agent_api/routes.py (cache); tested in test_platform.py
     def __init__(self, ttl_s: int | None = None, max_entries: int = 5000):
         self.ttl = ttl_s  # seconds; None = SEMANTIC_CACHE_TTL_S at put() time
         self.max = max_entries  # per scope
@@ -65,13 +68,14 @@ class SemanticCache:
         self._lock = threading.Lock()  # get/put from several request threads
         self.hits = self.misses = 0  # counters for /metrics and the admin console
 
+    # used here by SemanticCache.get, SemanticCache.put
     @staticmethod
     def _unit(vec: list[float]) -> np.ndarray:
         """Normalised float32 vector (so a dot product is the cosine)."""
         v = np.asarray(vec, dtype=np.float32)  # NumPy vector
         return v / (np.linalg.norm(v) or 1.0)  # unit length
 
-    def get(self, scope: str, qvec: list[float]) -> dict | None:
+    def get(self, scope: str, qvec: list[float]) -> dict | None:  # used by agent_api/routes.py (_cache_lookup, admin_cache_clear)
         """The cached response for a near-identical question in the SAME scope, or None."""
         s = get_settings()  # current switches
         if not s.semantic_cache:  # cache turned off
@@ -90,7 +94,7 @@ class SemanticCache:
             self.misses += 1  # count
             return None  # miss
 
-    def put(self, scope: str, qvec: list[float], value: dict) -> None:
+    def put(self, scope: str, qvec: list[float], value: dict) -> None:  # used by agent_api/routes.py (_cache_put)
         """Remember a response for this scope (callers never cache refusals: they are cheap and may change)."""
         if not get_settings().semantic_cache:  # off
             return  # nothing stored
@@ -101,11 +105,12 @@ class SemanticCache:
             if len(bucket) > self.max:  # bound memory
                 del bucket[:len(bucket) - self.max]  # drop the oldest
 
-    def clear(self) -> None:
+    def clear(self) -> None:  # used by agent_api/routes.py (admin_cache_clear, admin_ingest); tested in test_agent_api.py
         """Drop everything (admin ingest does this as well, although the version change already isolates it)."""
         with self._lock:  # one writer
             self._by_scope.clear()  # empty
 
+    # used by agent_api/routes.py (admin_cache_clear, admin_stats); core/bootstrap.py (ingest); scripts/doctor.py (main)
     def stats(self) -> dict:
         """Counters for /metrics and the admin console."""
         with self._lock:  # consistent snapshot

@@ -18,7 +18,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense } from "react";
 import { SessionProvider, useSession } from "@/lib/session"; // who is signed in
 
-const NAV = [
+const NAV = [  // used here by Nav
   { href: "/", label: "Ask", admin: false }, // questions and cited answers
   { href: "/documents", label: "Documents", admin: false }, // what the user can read
   { href: "/admin", label: "Admin", admin: true }, // index, audit, evaluation (admins only)
@@ -26,7 +26,7 @@ const NAV = [
 ];
 
 /** The K1 mark: a page of text with a highlighted seal - the cited source. */
-function Mark() {
+function Mark() {  // used here by AppShell
   return (
     <svg className="brand-mark" viewBox="0 0 26 26" aria-hidden="true">
       <rect x="3" y="2" width="15" height="20" rx="1" fill="var(--sheet)" stroke="currentColor" strokeWidth="2" />
@@ -37,7 +37,7 @@ function Mark() {
 }
 
 /** Navigation links and the signed-in user (only when someone is signed in). */
-function Nav() {
+function Nav() {  // used here by AppShell
   const { user, signOut } = useSession(); // current user
   const pathname = usePathname(); // current route (request-time data)
   const router = useRouter(); // navigation

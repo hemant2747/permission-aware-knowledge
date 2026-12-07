@@ -49,48 +49,50 @@ from pathlib import Path  # paths
 
 from smoke import FAILED, call, check, log_dir, setting  # same helpers as the smoke test (e2e/ is on sys.path)
 
+# used here by rel and at module level
 ROOT = Path(__file__).resolve().parent.parent  # repository root
 AI, BACKEND = ROOT / "ai", ROOT / "backend"  # service folders
+# used here by main
 SCENARIOS = ("vectors", "graph", "corpus", "backend", "logs", "everything")  # in this order
 
 
-def under_ai(value: str) -> Path:
+def under_ai(value: str) -> Path:  # used here by data_dir, vector_dir
     """A path setting of the agent (DATA_DIR, VECTOR_DIR): relative paths are relative to ai/."""
     p = Path(value.replace("\\", "/"))  # Windows separators from .env
     return p if p.is_absolute() else AI / p  # anchored like the agent does
 
 
-def data_dir() -> Path:
+def data_dir() -> Path:  # used here by main, plan, seed_copies
     """The agent's data folder (DATA_DIR, default ai/data)."""
     return under_ai(setting("DATA_DIR", "data"))  # usually ai/data
 
 
-def vector_dir() -> Path:
+def vector_dir() -> Path:  # used here by main, plan
     """The folder of the JSON vector store (VECTOR_DIR, default ai/data/vectors)."""
     return under_ai(setting("VECTOR_DIR", "data/vectors"))  # e.g. ai/data/vectors-ollama with the Ollama profile
 
 
-def json_vectors() -> bool:
+def json_vectors() -> bool:  # used here by main, plan, run
     """True when the vectors are a file (VECTOR_BACKEND=json), False for MongoDB."""
     return setting("VECTOR_BACKEND", "json").lower() == "json"  # json is the default
 
 
-def graphrag() -> bool:
+def graphrag() -> bool:  # used here by plan
     """True when the knowledge graph is built (GRAPHRAG, default on)."""
     return setting("GRAPHRAG", "true").lower() in ("1", "true", "yes", "on")  # same parsing as the agent
 
 
-def seed_copies() -> list[Path]:
+def seed_copies() -> list[Path]:  # used here by plan
     """Every file ai/seed/ puts into the data folder (README.md, users.json, revoked_docs.json, corpus/*.md)."""
     return [data_dir() / p.relative_to(AI / "seed") for p in (AI / "seed").rglob("*") if p.is_file()]  # copies
 
 
-def logs() -> list[Path]:
+def logs() -> list[Path]:  # used here by main, plan
     """One log per service."""
     return [log_dir() / f"{s}.log" for s in ("agent", "backend", "frontend")]  # LOG_DIR/<service>.log
 
 
-def plan(name: str) -> tuple[list[Path], list[Path]]:
+def plan(name: str) -> tuple[list[Path], list[Path]]:  # used here by run
     """(folders to delete, files that must come back) for one scenario."""
     vectors = [vector_dir() / "kb.json"] if json_vectors() else []  # the index file
     graph = [data_dir() / "graph" / "kb.json"] if graphrag() else []  # the knowledge graph file
@@ -108,7 +110,7 @@ def plan(name: str) -> tuple[list[Path], list[Path]]:
     return [log_dir(), data_dir(), BACKEND / "data"], seed_copies() + vectors + graph + users + logs()  # everything
 
 
-def rel(p: Path) -> str:
+def rel(p: Path) -> str:  # used here by main, run
     """A path for the output: relative to the repository when it is inside it."""
     try:  # inside the repository
         return str(p.relative_to(ROOT))  # e.g. ai/data/graph
@@ -116,7 +118,7 @@ def rel(p: Path) -> str:
         return str(p)  # absolute
 
 
-def wait_ready(base: str, timeout: float) -> tuple[bool, str]:
+def wait_ready(base: str, timeout: float) -> tuple[bool, str]:  # used here by run
     """Poll GET /ready through the frontend until 200 (index complete) or the timeout."""
     deadline, last = time.time() + timeout, "no answer"  # give up after this
     while time.time() < deadline:  # until ready
@@ -128,7 +130,7 @@ def wait_ready(base: str, timeout: float) -> tuple[bool, str]:
     return False, last  # still not ready
 
 
-def run(name: str, base: str, timeout: float) -> None:
+def run(name: str, base: str, timeout: float) -> None:  # used here by main
     """One scenario: delete, wait for the background checks (no requests), then readiness."""
     if name == "vectors" and not json_vectors():  # MongoDB: no folder to delete
         print(f"  --  vectors: skipped (VECTOR_BACKEND={setting('VECTOR_BACKEND', 'json')}; see the docstring)")  # note
@@ -149,6 +151,7 @@ def run(name: str, base: str, timeout: float) -> None:
     check(f"{name}: stack ready again", ok, why)  # /ready = 200
 
 
+# used here by  and at module level
 def main() -> int:  # entry point; returns the exit code
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])  # command-line parser
     ap.add_argument("--yes", action="store_true", help="really delete the folders")  # safety

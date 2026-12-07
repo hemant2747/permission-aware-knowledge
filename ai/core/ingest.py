@@ -52,9 +52,11 @@ from .config import get_settings  # chunking settings
 from .embeddings import get_embeddings  # embedding model
 from .vectorstore import Record, get_store  # storage
 
+# used here by ingest
 log = logging.getLogger(__name__)  # logger "core.ingest"
 
 
+# used here by ingest, load_corpus, parse_markdown
 @dataclass
 class Document:
     """One source document with its metadata (identity + ACL)."""
@@ -64,7 +66,7 @@ class Document:
     metadata: dict[str, Any]  # title, department, tenant, allowed_groups, sensitivity, source, ...
 
 
-def parse_markdown(path: Path) -> Document:
+def parse_markdown(path: Path) -> Document:  # used here by load_corpus; tested in test_platform.py
     """Read one Markdown file with optional YAML front matter."""
     raw = path.read_text(encoding="utf-8")  # whole file
     meta: dict[str, Any] = {}  # no front matter yet
@@ -82,11 +84,13 @@ def parse_markdown(path: Path) -> Document:
     return Document(str(meta["doc_id"]), body.strip(), meta)  # ready to chunk
 
 
+# used by core/bootstrap.py (ingest); scripts/chunking_experiment.py (_sweep); tested in test_platform.py
 def load_corpus(root: Path) -> list[Document]:
     """Every *.md file below root, in a stable order (README.md files are skipped)."""
     return [parse_markdown(p) for p in sorted(Path(root).rglob("*.md")) if p.name.lower() != "readme.md"]
 
 
+# used by core/bootstrap.py (ingest); scripts/chunking_experiment.py (_sweep); tested in test_platform.py
 def ingest(docs: Iterable[Document], collection: str = "kb", *, strategy: str | None = None, size: int | None = None,
            overlap: int | None = None, force: bool = False) -> dict[str, int]:
     """Chunk, embed and store documents; unchanged documents are skipped unless force=True."""

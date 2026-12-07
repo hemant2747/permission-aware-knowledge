@@ -20,12 +20,12 @@ import { errorText, useApi } from "@/lib/useApi"; // data loading
 import { SensitivityMark } from "./Marks"; // sensitivity label
 
 /** "[Annual Leave Policy > Entitlement]\nText..." -> ["Annual Leave Policy > Entitlement", "Text..."]. */
-function split(text: string): [string, string] {
+function split(text: string): [string, string] {  // used here by DocumentReader
   const m = /^\[([^\]]*)\]\n/.exec(text); // breadcrumb added by the markdown chunker
   return m ? [m[1].replace(/ > /g, " / "), text.slice(m[0].length)] : ["", text]; // path + body
 }
 
-export default function DocumentReader({ id }: { id: string }) {
+export default function DocumentReader({ id }: { id: string }) {  // used by app/documents/[id]/page.tsx
   const { data, error } = useApi<DocumentPage>(`/k1/documents/${encodeURIComponent(id)}`); // the document
   const [cited, setCited] = useState(""); // passage named in the URL fragment
 

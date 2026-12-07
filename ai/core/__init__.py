@@ -19,6 +19,7 @@ Used by
 from __future__ import annotations  # postponed annotations (Python 3.10 compatible typing)
 
 
+# used by scripts/chunking_experiment.py (_sweep); tested in conftest.py, test_agent_api.py, test_platform.py
 def reset_all() -> None:
     """Forget every cached singleton. Call after changing environment variables (tests, notebooks)."""
     # imported inside the function so importing "core" stays cheap and free of circular imports

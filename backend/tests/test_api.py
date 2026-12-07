@@ -37,18 +37,25 @@ from app import agent_client  # the client under test
 from app.main import app  # the backend
 from conftest import CALLS  # what the fake agent received
 
+# used here by _h, test_agent_errors_are_translated, test_ask_forwards_token_and_request_id,
+#   test_broken_agent_stream_ends_with_an_error_event
 client = TestClient(app)  # one client for all tests
 
 
+# used here by test_agent_errors_are_translated, test_ask_forwards_token_and_request_id,
+#   test_broken_agent_stream_ends_with_an_error_event, test_deleted_data_dir_comes_back_on_any_request
 def _h(user: str) -> dict:
     """Authorization header with a dev token for a user from data/users.json."""
     tok = client.post(f"/auth/dev-token?user={user}").json()["access_token"]  # dev token
     return {"Authorization": f"Bearer {tok}"}  # header dict
 
 
+# used here by test_agent_errors_are_translated, test_ask_forwards_token_and_request_id,
+#   test_broken_agent_stream_ends_with_an_error_event, test_identity_comes_from_the_token
 FALCON = {"query": "What is the maximum enterprise value approved for Project Falcon?"}  # restricted question
 
 
+# collected and run by pytest
 def test_requires_auth():  # no token
     assert client.post("/k1/ask", json=FALCON).status_code == 401  # unauthorised
     assert client.get("/k1/documents").status_code == 401  # reads need a token too
@@ -56,6 +63,7 @@ def test_requires_auth():  # no token
     assert CALLS == []  # the agent was never called
 
 
+# collected and run by pytest
 def test_identity_comes_from_the_token():  # no impersonation through the body
     forged = FALCON | {"user": {"id": "carol", "tenant": "acme", "groups": ["finance-leadership", "exec"],
                                 "clearance": 3}, "groups": ["exec"], "clearance": 3}  # tries to claim the CFO's scope
@@ -66,6 +74,7 @@ def test_identity_comes_from_the_token():  # no impersonation through the body
     assert set(sent) == {"query", "user"}  # nothing else from the body was forwarded
 
 
+# collected and run by pytest
 def test_same_question_different_users():  # identity decides the answer
     carol = client.post("/k1/ask", json=FALCON, headers=_h("carol")).json()  # CFO
     erin = client.post("/k1/ask", json=FALCON, headers=_h("erin")).json()  # intern
@@ -73,6 +82,7 @@ def test_same_question_different_users():  # identity decides the answer
     assert erin["refused"] and "fin-004" not in str(erin)  # refusal, no existence leak
 
 
+# collected and run by pytest
 def test_ask_forwards_token_and_request_id():  # what the agent receives
     r = client.post("/k1/ask", json=FALCON, headers=_h("bob") | {"x-request-id": "rid-test-1"})  # any user
     assert r.status_code == 200 and r.headers["x-request-id"] == "rid-test-1"  # id echoed back
@@ -82,6 +92,7 @@ def test_ask_forwards_token_and_request_id():  # what the agent receives
     assert "authorization" not in call["headers"]  # the user's token is not passed on to the agent
 
 
+# collected and run by pytest
 def test_stream_is_passed_through():  # SSE from the agent to the browser
     with client.stream("POST", "/k1/ask/stream", json=FALCON, headers=_h("carol")) as r:  # stream
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")  # SSE
@@ -90,17 +101,18 @@ def test_stream_is_passed_through():  # SSE from the agent to the browser
     assert json.loads(CALLS[-1]["body"])["user"]["id"] == "carol"  # identity from the token
 
 
-class _BrokenStream(httpx.AsyncByteStream):
+class _BrokenStream(httpx.AsyncByteStream):  # used here by test_broken_agent_stream_ends_with_an_error_event
     """An agent response body that delivers one event and then loses the connection."""
 
     async def __aiter__(self):
         yield b"event: step\ndata: {}\n\n"  # first event arrives
         raise httpx.RemoteProtocolError("peer closed connection")  # what httpx raises when the agent dies
 
-    async def aclose(self) -> None:
+    async def aclose(self) -> None:  # used by backend/app/agent_client.py (close, open_stream, relay)
         """Nothing to release."""
 
 
+# collected and run by pytest
 def test_broken_agent_stream_ends_with_an_error_event():  # the browser learns the stream ended badly
     sse = {"content-type": "text/event-stream"}  # streaming response headers
     agent_client.use_transport(httpx.MockTransport(lambda req: httpx.Response(200, headers=sse, stream=_BrokenStream())))
@@ -109,6 +121,7 @@ def test_broken_agent_stream_ends_with_an_error_event():  # the browser learns t
     assert r.status_code == 200 and text.startswith("event: step") and "event: error" in text  # error event last
 
 
+# collected and run by pytest
 def test_documents_and_existence_leak():  # the user's view of the corpus
     erin = client.get("/k1/documents", headers=_h("erin")).json()  # intern
     carol = client.get("/k1/documents", headers=_h("carol")).json()  # CFO
@@ -120,10 +133,12 @@ def test_documents_and_existence_leak():  # the user's view of the corpus
     assert client.get("/k1/documents/fin-004", headers=_h("carol")).status_code == 200  # allowed
 
 
+# used here by test_only_admins_reach_admin_routes
 ADMIN_ROUTES = [("POST", "/k1/admin/ingest"), ("GET", "/k1/admin/audit/verify"), ("GET", "/k1/admin/audit/recent"),
                 ("GET", "/k1/admin/stats"), ("POST", "/k1/admin/cache/clear"), ("GET", "/k1/admin/eval")]  # admin only
 
 
+# collected and run by pytest
 def test_only_admins_reach_admin_routes():  # erin and carol are not admins; frank is
     for user in ("erin", "carol"):  # non-admins (the CFO is not an IT admin)
         for method, path in ADMIN_ROUTES + [("POST", "/k1/admin/eval")]:  # every admin route
@@ -139,6 +154,7 @@ def test_only_admins_reach_admin_routes():  # erin and carol are not admins; fra
     assert client.post("/k1/admin/eval", headers=_h("frank")).status_code == 409  # already running
 
 
+# collected and run by pytest
 def test_questions_are_rate_limited(monkeypatch):  # probing restricted topics costs time
     from app.config import get_settings  # settings cache
 
@@ -152,6 +168,7 @@ def test_questions_are_rate_limited(monkeypatch):  # probing restricted topics c
     assert client.get("/k1/documents", headers=_h("erin")).status_code == 200  # only questions are limited
 
 
+# collected and run by pytest
 def test_agent_errors_are_translated(monkeypatch):  # the frontend gets meaningful codes
     assert client.get("/k1/documents/nope", headers=_h("erin")).status_code == 404  # agent 404 passes through
     with pytest.raises(HTTPException) as e:  # agent 5xx
@@ -177,9 +194,11 @@ def test_agent_errors_are_translated(monkeypatch):  # the frontend gets meaningf
     assert r.status_code == 502 and "tokens do not match" in r.json()["detail"]  # configuration error, not the user's
 
 
+# used here by test_deleted_data_dir_is_recreated, test_dev_users_and_me
 USERS = {"alice", "bob", "carol", "dave", "erin", "frank", "gina", "zed"}  # backend/seed/users.json
 
 
+# collected and run by pytest
 def test_dev_users_and_me():  # sign-in page and current user
     users = client.get("/auth/dev-users").json()["users"]  # the list
     assert {u["id"] for u in users} == USERS  # from data/users.json
@@ -190,6 +209,7 @@ def test_dev_users_and_me():  # sign-in page and current user
     assert client.get("/auth/me", headers=_h("zed")).json()["tenant"] == "globex"  # other tenant
 
 
+# collected and run by pytest
 def test_entra_claims_map_to_clearance(monkeypatch):  # production identities
     from app.auth import principal_from_claims  # claims -> Principal
     from app.config import get_settings  # settings cache
@@ -207,12 +227,14 @@ def test_entra_claims_map_to_clearance(monkeypatch):  # production identities
         get_settings.cache_clear()  # monkeypatch restores the env; drop the cached Entra settings
 
 
+# collected and run by pytest
 def test_ready_includes_the_agent():  # readiness of both services
     r = client.get("/ready")  # no token needed
     assert r.status_code == 200 and r.json()["agent"]["ready"] is True  # agent ready
     assert r.json()["backend"]["service_token_set"] is True and "test-service-token" not in r.text  # never the secret
 
 
+# collected and run by pytest
 def test_input_is_validated():  # validation before forwarding
     assert client.post("/k1/ask", json={"query": "x"}, headers=_h("erin")).status_code == 422  # too short
     assert client.post("/k1/ask", json={"query": "x" * 2001}, headers=_h("erin")).status_code == 422  # too long
@@ -220,6 +242,7 @@ def test_input_is_validated():  # validation before forwarding
     assert CALLS == []  # none of them reached the agent
 
 
+# collected and run by pytest
 def test_deleted_data_dir_is_recreated(monkeypatch, tmp_path):  # rm -rf backend/data -> sign-in still works
     import shutil  # delete like the user would
 
@@ -240,6 +263,7 @@ def test_deleted_data_dir_is_recreated(monkeypatch, tmp_path):  # rm -rf backend
         get_settings.cache_clear()  # re-read env
 
 
+# collected and run by pytest
 def test_deleted_data_dir_comes_back_on_any_request(monkeypatch, tmp_path):  # e.g. the console asking who is signed in
     from app.bootstrap import missing  # completeness check
     from app.config import get_settings  # settings cache
@@ -258,6 +282,7 @@ def test_deleted_data_dir_comes_back_on_any_request(monkeypatch, tmp_path):  # e
         get_settings.cache_clear()  # re-read env
 
 
+# collected and run by pytest
 def test_background_check_recreates_data(monkeypatch, tmp_path):  # nobody uses the backend
     import shutil  # delete like the user would
     import time  # polling

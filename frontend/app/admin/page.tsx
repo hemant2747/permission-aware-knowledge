@@ -13,7 +13,7 @@ import Protected from "@/components/Protected"; // sign-in gate
 
 export const metadata: Metadata = { title: "Admin" }; // tab title
 
-export default function AdminPage() {
+export default function AdminPage() {  // Next.js renders it for /admin
   return (
     <Protected>
       <AdminConsole />

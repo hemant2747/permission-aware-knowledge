@@ -6,7 +6,7 @@
  */
 import Link from "next/link";
 
-export default function NotFound() {
+export default function NotFound() {  // Next.js renders it for /
   return (
     <div className="page">
       <div className="empty">

@@ -37,9 +37,11 @@ import numpy as np  # vector maths for the semantic strategy
 
 from .text import sentences  # sentence splitter
 
+# used here by markdown_sections
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.M)  # a markdown heading: 1-6 '#', a space, the title
 
 
+# used here by chunk_document, markdown, parent_child, sentence_window
 @dataclass
 class Chunk:
     """One piece of a document, ready to embed."""
@@ -48,7 +50,7 @@ class Chunk:
     metadata: dict[str, Any] = field(default_factory=dict)  # inherited document metadata + chunk details
 
 
-def _words(text: str) -> list[str]:
+def _words(text: str) -> list[str]:  # used here by fixed, recursive
     """Whitespace word split (chunk sizes are measured in words)."""
     return text.split()  # simple and fast
 
@@ -56,7 +58,7 @@ def _words(text: str) -> list[str]:
 # --------------------------------------------------------------------------- #
 # Strategies                                                                    #
 # --------------------------------------------------------------------------- #
-def fixed(text: str, size: int = 180, overlap: int = 30) -> list[str]:
+def fixed(text: str, size: int = 180, overlap: int = 30) -> list[str]:  # used here by chunk_document
     """Windows of `size` words that overlap by `overlap` words."""
     w = _words(text)  # all words
     if not w:  # empty document
@@ -65,7 +67,7 @@ def fixed(text: str, size: int = 180, overlap: int = 30) -> list[str]:
     return [" ".join(w[i:i + size]) for i in range(0, max(1, len(w) - overlap), step)]  # the windows
 
 
-def recursive(text: str, size: int = 180, overlap: int = 30,
+def recursive(text: str, size: int = 180, overlap: int = 30,  # used here by chunk_document, markdown, parent_child
               seps: tuple[str, ...] = ("\n\n", "\n", ". ", " ")) -> list[str]:
     """Greedily pack the largest units that fit; go one separator level finer only for units that do not fit."""
     if len(_words(text)) <= size:  # the whole text fits
@@ -91,7 +93,7 @@ def recursive(text: str, size: int = 180, overlap: int = 30,
     return [c for c in chunks if c]  # drop empties
 
 
-def markdown_sections(text: str) -> list[tuple[list[str], str]]:
+def markdown_sections(text: str) -> list[tuple[list[str], str]]:  # used here by markdown
     """[(heading_path, section_body)] in document order; tracks levels so '###' under '#' nests correctly."""
     out: list[tuple[list[str], str]] = []  # result
     path: list[str] = []  # current heading path
@@ -109,7 +111,7 @@ def markdown_sections(text: str) -> list[tuple[list[str], str]]:
     return out  # sections in order
 
 
-def markdown(text: str, size: int = 180, overlap: int = 30, title: str = "") -> list[Chunk]:
+def markdown(text: str, size: int = 180, overlap: int = 30, title: str = "") -> list[Chunk]:  # used here by chunk_document
     """Heading-aware chunks with a breadcrumb line: "[Annual Leave Policy > Carry over]\\nUp to 5 unused days ..." """
     chunks: list[Chunk] = []  # result
     for path, body in markdown_sections(text):  # each section
@@ -121,14 +123,14 @@ def markdown(text: str, size: int = 180, overlap: int = 30, title: str = "") -> 
     return chunks  # in document order
 
 
-def sentence_window(text: str, window: int = 2) -> list[Chunk]:
+def sentence_window(text: str, window: int = 2) -> list[Chunk]:  # used here by chunk_document
     """One chunk per sentence; the surrounding +-window sentences are kept in metadata["window"]."""
     sents = sentences(text)  # all sentences
     return [Chunk(s, {"window": " ".join(sents[max(0, i - window):i + window + 1]), "sentence_index": i})
             for i, s in enumerate(sents)]  # precise matching, enough context to answer
 
 
-def semantic(text: str, embed_fn: Callable[[list[str]], list[list[float]]], percentile: float = 85,
+def semantic(text: str, embed_fn: Callable[[list[str]], list[list[float]]], percentile: float = 85,  # used here by chunk_document
              min_words: int = 40, max_words: int = 260) -> list[str]:
     """Cut at topic shifts: where the distance between neighbouring sentences is in the top (100-percentile)%."""
     sents = sentences(text)  # all sentences
@@ -150,7 +152,7 @@ def semantic(text: str, embed_fn: Callable[[list[str]], list[list[float]]], perc
     return chunks  # min/max sizes keep choppy text from producing one-sentence chunks
 
 
-def parent_child(text: str, parent_size: int = 400, child_size: int = 100) -> list[Chunk]:
+def parent_child(text: str, parent_size: int = 400, child_size: int = 100) -> list[Chunk]:  # used here by chunk_document
     """Small children for matching; each child carries its larger parent for the model."""
     out = []  # result
     for p_i, parent in enumerate(recursive(text, parent_size, 0)):  # big pieces
@@ -162,6 +164,7 @@ def parent_child(text: str, parent_size: int = 400, child_size: int = 100) -> li
 # --------------------------------------------------------------------------- #
 # Entry point                                                                   #
 # --------------------------------------------------------------------------- #
+# used by core/ingest.py (ingest); tested in test_platform.py
 def chunk_document(text: str, meta: dict[str, Any], strategy: str = "markdown", size: int = 180,
                    overlap: int = 30, embed_fn: Callable | None = None) -> list[Chunk]:
     """Dispatch on the strategy and attach the document's metadata (ACL fields included) to every chunk."""

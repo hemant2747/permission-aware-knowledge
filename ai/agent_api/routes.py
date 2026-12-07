@@ -63,12 +63,17 @@ from k1.graph import STEP_LABELS, get_graph, initial_state, stream_k1  # the gra
 
 from .security import require_service_token  # shared secret
 
+# used here by _run_eval, ask, gen
 log = logging.getLogger("k1.api")  # logger "k1.api"
+# used by agent_api/main.py (create_app); used here by admin_cache_clear, admin_eval_start, admin_eval_status and at module level
 router = APIRouter(prefix="/v1", dependencies=[Depends(require_service_token)], tags=["k1"])  # all routes: token
+# used here by cache
 _CACHE: SemanticCache | None = None  # created on first use (TTL from the settings)
+# used here by cache
 _CACHE_LOCK = threading.Lock()  # create once
 
 
+# used here by _cache_lookup, _cache_put, admin_cache_clear, admin_ingest; tested in test_agent_api.py
 def cache() -> SemanticCache:
     """The process-wide semantic cache."""
     global _CACHE  # module-level singleton
@@ -81,18 +86,18 @@ def cache() -> SemanticCache:
 # =========================================================================== #
 # Models                                                                      #
 # =========================================================================== #
-class UserIn(User):
+class UserIn(User):  # used here by AskRequest, UserOnly
     """The caller's identity as the backend validated it (id, tenant, groups, clearance, title)."""
 
 
-class AskRequest(BaseModel):
+class AskRequest(BaseModel):  # used here by _audit_cache_hit, _cache_lookup, ask, ask_stream
     """A question asked as a user."""
 
     query: str = Field(min_length=2, max_length=2000)  # bounded: no empty or huge prompts
     user: UserIn  # identity from the backend
 
 
-class Citation(BaseModel):
+class Citation(BaseModel):  # used here by AskResponse, _response
     """One supported sentence and the chunk that supports it."""
 
     doc_id: str  # e.g. "hr-002"
@@ -101,7 +106,7 @@ class Citation(BaseModel):
     claim: str  # the sentence without the citation
 
 
-class AskResponse(BaseModel):
+class AskResponse(BaseModel):  # used here by _cache_put, _response, ask and at module level
     """What the user sees. An allow-list: nothing about denied or quarantined content."""
 
     query_id: str  # correlates with the audit entry
@@ -113,7 +118,7 @@ class AskResponse(BaseModel):
     timings: dict = Field(default_factory=dict)  # per-node milliseconds (no content)
 
 
-class UserOnly(BaseModel):
+class UserOnly(BaseModel):  # used here by document, documents
     """Body of the documents routes: just the identity."""
 
     user: UserIn  # identity from the backend
@@ -122,13 +127,13 @@ class UserOnly(BaseModel):
 # =========================================================================== #
 # Ask                                                                         #
 # =========================================================================== #
-def _scope(user: User) -> str:
+def _scope(user: User) -> str:  # used here by _cache_lookup
     """Permission scope + index version: part of every cache key."""
     return scope_fingerprint(user.tenant, user.groups, user.clearance, get_store(COLLECTION).version,
                              sorted(revoked_docs()))  # revocations change visibility without a re-index
 
 
-def _response(qid: str, out: dict, cached: bool = False) -> AskResponse:
+def _response(qid: str, out: dict, cached: bool = False) -> AskResponse:  # used here by ask, gen
     """Build the allow-listed response from a final graph state."""
     cites = [Citation(doc_id=c["doc_id"], chunk_id=c["chunk_id"], title=c.get("title"), claim=c["claim"])
              for c in out.get("citations", [])]  # supported sentences only
@@ -136,7 +141,7 @@ def _response(qid: str, out: dict, cached: bool = False) -> AskResponse:
                        cached=cached, audit_hash=out.get("audit_hash", ""), timings=out.get("timings", {}))
 
 
-def _cache_lookup(req: AskRequest) -> tuple[str, list[float], dict | None]:
+def _cache_lookup(req: AskRequest) -> tuple[str, list[float], dict | None]:  # used here by ask, ask_stream
     """(scope, query vector, cached response or None). The vector is reused for the cache put."""
     scope = _scope(req.user)  # who may see what, which index
     qvec = get_embeddings().embed_query(req.query)  # semantic key
@@ -144,7 +149,7 @@ def _cache_lookup(req: AskRequest) -> tuple[str, list[float], dict | None]:
     return scope, qvec, hit  # lookup result
 
 
-def _audit_cache_hit(qid: str, req: AskRequest, hit: dict) -> str:
+def _audit_cache_hit(qid: str, req: AskRequest, hit: dict) -> str:  # used here by ask, gen
     """A cached answer is still an answer: audit it like one (ids and hashes only)."""
     entry = AuditLog("k1").append("k1.answer.cached", {  # same stream as normal answers
         "query_id": qid, "user": req.user.id, "query_sha": sha256(req.query)[:16],
@@ -155,12 +160,14 @@ def _audit_cache_hit(qid: str, req: AskRequest, hit: dict) -> str:
     return entry["hash"]  # receipt
 
 
-def _cache_put(scope: str, qvec: list[float], resp: AskResponse) -> None:
+def _cache_put(scope: str, qvec: list[float], resp: AskResponse) -> None:  # used here by ask, gen
     """Cache an answer (never a refusal) for this permission scope."""
     if get_settings().semantic_cache and not resp.refused:  # refusals are never cached
         cache().put(scope, qvec, resp.model_dump(exclude={"cached", "timings"}))  # without per-request fields
 
 
+# route POST /v1/ask, called by backend/app/routes.py, tested in backend/tests/conftest.py, backend/tests/test_api.py,
+#   tests/test_agent_api.py
 @router.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest) -> AskResponse:
     """Answer a question as the given user (from the cache when the same scope asked nearly the same before)."""
@@ -177,11 +184,12 @@ def ask(req: AskRequest) -> AskResponse:
     return resp  # to the backend
 
 
-def _sse(event: str, data: dict) -> str:
+def _sse(event: str, data: dict) -> str:  # used here by gen
     """One Server-Sent Events message."""
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"  # blank line ends the message
 
 
+# route POST /v1/ask/stream, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.post("/ask/stream")
 def ask_stream(req: AskRequest) -> StreamingResponse:
     """Server-Sent Events: one "step" event per graph node (the UI shows "Searching documents you can access...",
@@ -218,6 +226,7 @@ def ask_stream(req: AskRequest) -> StreamingResponse:
 # =========================================================================== #
 # Documents                                                                   #
 # =========================================================================== #
+# route POST /v1/documents, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.post("/documents")
 def documents(body: UserOnly) -> dict:
     """The documents this user may read - computed with the same acl_filter the search uses."""
@@ -232,6 +241,7 @@ def documents(body: UserOnly) -> dict:
     return {"documents": rows, "count": len(rows)}  # nothing about hidden documents
 
 
+# route POST /v1/documents/{doc_id}, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.post("/documents/{doc_id}")
 def document(doc_id: str, body: UserOnly) -> dict:
     """One document's chunks for a citation click. 404 for both "does not exist" and "not allowed"."""
@@ -249,12 +259,13 @@ def document(doc_id: str, body: UserOnly) -> dict:
 # =========================================================================== #
 # Admin (the backend allows these for the Admin role only)                    #
 # =========================================================================== #
-class IngestRequest(BaseModel):
+class IngestRequest(BaseModel):  # used here by admin_ingest
     """Body of /v1/admin/ingest."""
 
     force: bool = False  # rebuild everything (needed after changing the embedding model)
 
 
+# route POST /v1/admin/ingest, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.post("/admin/ingest")
 def admin_ingest(req: IngestRequest | None = None) -> dict:
     """Re-index DATA_DIR/corpus (incremental: unchanged documents are skipped) and rebuild the graph."""
@@ -265,6 +276,7 @@ def admin_ingest(req: IngestRequest | None = None) -> dict:
     return {"stats": stats, "index_version": get_store(COLLECTION).version}  # summary
 
 
+# route GET /v1/admin/audit/verify, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.get("/admin/audit/verify")
 def admin_verify() -> dict:
     """Recompute the hash chain; the first entry whose hash does not match tells where tampering started."""
@@ -272,12 +284,14 @@ def admin_verify() -> dict:
     return {"chain_ok": ok, "first_bad_seq": bad, "entries": sum(1 for _ in AuditLog("k1").entries())}  # result
 
 
+# route GET /v1/admin/audit/recent, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.get("/admin/audit/recent")
 def admin_recent(n: int = Query(20, ge=1, le=200)) -> dict:
     """Newest audit entries first (ids, hashes, denials, injection findings - never raw questions or answers)."""
     return {"entries": AuditLog("k1").tail(n)}  # newest first
 
 
+# route GET /v1/admin/stats, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.get("/admin/stats")
 def admin_stats() -> dict:
     """Index, graph, cache and safety counters for the admin page."""
@@ -295,6 +309,7 @@ def admin_stats() -> dict:
             "revoked_docs": sorted(revoked_docs()), "config": s.describe()}  # plus the active setup
 
 
+# route POST /v1/admin/cache/clear, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.post("/admin/cache/clear")
 def admin_cache_clear() -> dict:
     """Empty the semantic cache."""
@@ -303,11 +318,13 @@ def admin_cache_clear() -> dict:
     return {"cleared": n}  # count
 
 
+# used here by _run_eval, admin_eval_start, admin_eval_status
 _EVAL: dict = {"running": False}  # status of the background evaluation run
+# used here by admin_eval_start
 _EVAL_LOCK = threading.Lock()  # one run at a time
 
 
-def _run_eval() -> None:
+def _run_eval() -> None:  # used here by admin_eval_start
     """Background thread: run the suites, keep the report or the error."""
     from k1.evaluate import evaluate  # imported here: only needed for this route
 
@@ -319,6 +336,7 @@ def _run_eval() -> None:
         _EVAL.update(running=False, finished_at=time.time(), error=f"{type(exc).__name__}: {exc}")  # failure
 
 
+# route POST /v1/admin/eval, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.post("/admin/eval", status_code=202)
 def admin_eval_start() -> dict:
     """Start the evaluation suites in the background (offline: about a second; a local model: minutes)."""
@@ -330,6 +348,7 @@ def admin_eval_start() -> dict:
     return {"started": True}  # poll GET /v1/admin/eval
 
 
+# route GET /v1/admin/eval, called by backend/app/routes.py, tested in backend/tests/conftest.py, tests/test_agent_api.py
 @router.get("/admin/eval")
 def admin_eval_status() -> dict:
     """Status of the background run; the last report (from this run or DATA_DIR/eval/k1_report.json)."""

@@ -54,17 +54,24 @@ from pydantic import BaseModel, ValidationError  # schemas for structured answer
 
 from .config import get_settings  # provider, model, keys, URLs
 
+# used here by ask_json
 log = logging.getLogger(__name__)  # logger named "core.llm"
+# used here by ask_json
 T = TypeVar("T", bound=BaseModel)  # "the pydantic class passed to ask_json"
+# used here by task_of
 TASK_RE = re.compile(r"^##\s*task:\s*([\w\-\.]+)", re.M)  # finds "## task: k1_route" at the start of a line
 
 # --------------------------------------------------------------------------- #
 # Offline model                                                                #
 # --------------------------------------------------------------------------- #
+# used here by deco, heuristic and at module level
 Heuristic = Callable[[list[BaseMessage]], Any]  # an offline behaviour: messages in, text (or dict) out
+# used here by HeuristicChatModel._generate, HeuristicChatModel.run, deco
 HEURISTICS: dict[str, Heuristic] = {}  # registry: task name -> offline behaviour
 
 
+# used by core/graphrag.py (_extract_offline, _extraction_key, _map_offline); core/retrieval.py (_hyde_offline, _mq_offline);
+#   k1/agents.py (_entail_offline, _route_offline, _synth_offline)
 def heuristic(task: str) -> Callable[[Heuristic], Heuristic]:
     """Decorator: register the offline behaviour for a prompt task, next to the prompt it imitates.
 
@@ -78,7 +85,7 @@ def heuristic(task: str) -> Callable[[Heuristic], Heuristic]:
     return deco  # hand the decorator back to the "@heuristic(...)" syntax
 
 
-def task_of(messages: Iterable[BaseMessage]) -> str:
+def task_of(messages: Iterable[BaseMessage]) -> str:  # used here by HeuristicChatModel._generate, HeuristicChatModel.run
     """Return the task name from the first message containing a '## task:' header, or 'default'."""
     for m in messages:  # system message usually comes first
         found = TASK_RE.search(str(m.content))  # look for the header anywhere in the message
@@ -87,7 +94,7 @@ def task_of(messages: Iterable[BaseMessage]) -> str:
     return "default"  # no header: unknown task
 
 
-class HeuristicChatModel(BaseChatModel):
+class HeuristicChatModel(BaseChatModel):  # used here by get_chat_model
     """Deterministic stand-in for an LLM: not smart, predictable.
 
     It lets you test orchestration (graphs, gates, audit, retrieval) separately from model quality,
@@ -109,6 +116,7 @@ class HeuristicChatModel(BaseChatModel):
         text = out if isinstance(out, str) else json.dumps(out)  # chat models answer with text
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])  # LangChain's result shape
 
+    # used here by ask_json
     def with_structured_output(self, schema, **kwargs):  # type: ignore[override]
         """ask_json step 1 offline: run the heuristic on the original messages and validate its dict."""
 
@@ -127,6 +135,7 @@ class HeuristicChatModel(BaseChatModel):
 # --------------------------------------------------------------------------- #
 # Factory                                                                      #
 # --------------------------------------------------------------------------- #
+# used here by get_chat_model, reset_models
 _MODELS: dict[tuple, BaseChatModel] = {}  # cache: one model object per configuration
 
 
@@ -135,12 +144,13 @@ def reset_models() -> None:
     _MODELS.clear()  # empty the cache
 
 
-def model_for(role: str = "default") -> str:
+def model_for(role: str = "default") -> str:  # used by core/graphrag.py (_extraction_key); used here by get_chat_model
     """Model name for a role: 'small' | 'default' | 'judge' (empty role models fall back to LLM_MODEL)."""
     s = get_settings()  # current configuration
     return {"small": s.llm_model_small, "judge": s.llm_model_judge}.get(role) or s.llm_model  # routed model
 
 
+# used here by ask, ask_json; tested in test_platform.py
 def get_chat_model(role: str = "default", **overrides: Any) -> BaseChatModel:
     """Build (or reuse) the chat model selected by LLM_PROVIDER for a role. Extra keyword args go to the provider."""
     s = get_settings()  # current configuration
@@ -199,20 +209,24 @@ def get_chat_model(role: str = "default", **overrides: Any) -> BaseChatModel:
     return llm  # the configured chat model
 
 
-def task_system(task: str, system: str) -> SystemMessage:
+def task_system(task: str, system: str) -> SystemMessage:  # used here by ask, ask_json
     """Build a system message that starts with the '## task: <name>' header the offline model dispatches on."""
     return SystemMessage(f"## task: {task}\n{system.strip()}")
 
 
+# used by core/graphrag.py (KnowledgeGraph.global_search); core/retrieval.py (hyde); k1/agents.py (_support, synthesize);
+#   scripts/doctor.py (main)
 def ask(task: str, system: str, user: str, *, role: str = "default") -> str:
     """Single-shot completion returning text (synthesis, HyDE, the LLM judge, scripts/doctor.py)."""
     msg = get_chat_model(role).invoke([task_system(task, system), HumanMessage(user)])  # one round trip
     return strip_thinking(str(msg.content))  # plain text without reasoning blocks
 
 
+# used here by ask_json
 _JSON_BLOCK = re.compile(r"\{.*\}", re.S)  # the outermost {...} in a free-text answer
 
 
+# used by core/graphrag.py (KnowledgeGraph.global_search, extract); core/retrieval.py (multi_query); k1/agents.py (router)
 def ask_json(task: str, system: str, user: str, schema: Type[T], *, role: str = "default") -> T:
     """Structured answer validated against `schema`.
 
@@ -242,14 +256,17 @@ def ask_json(task: str, system: str, user: str, schema: Type[T], *, role: str = 
     raise ValueError(f"model did not return valid {schema.__name__}: {last_err}")  # caller falls back
 
 
+# used here by strip_thinking
 _THINK = re.compile(r"<think>.*?</think>", re.S)  # a reasoning block, possibly spanning lines
 
 
-def strip_thinking(text: str) -> str:
+def strip_thinking(text: str) -> str:  # used here by ask, ask_json
     """Reasoning models served locally (qwen3, deepseek-r1) may emit <think> blocks; drop them."""
     return _THINK.sub("", text).strip()  # remove every block and surrounding whitespace
 
 
+# used by core/graphrag.py (_extract_offline, _map_offline, _reduce_offline); core/retrieval.py (_hyde_offline, _mq_offline);
+#   k1/agents.py (_entail_offline, _route_offline, _synth_offline)
 def last_user_text(messages: list[BaseMessage]) -> str:
     """Text of the last human message (offline heuristics read their input from it)."""
     for m in reversed(messages):  # search from the end

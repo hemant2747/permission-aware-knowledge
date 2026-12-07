@@ -89,12 +89,12 @@ a:hover {
 }
 
 /* ------------------------------------------------------------------ top bar */
-.topbar {
+.topbar { /* used by AppShell.tsx */
   background: var(--sheet);
   border-bottom: 1px solid var(--rule);
 }
 
-.topbar-inner {
+.topbar-inner { /* used by AppShell.tsx */
   max-width: 1160px;
   margin: 0 auto;
   padding: var(--s-3) var(--s-5);
@@ -104,7 +104,7 @@ a:hover {
   flex-wrap: wrap;
 }
 
-.brand {
+.brand { /* used by AppShell.tsx */
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
@@ -116,19 +116,19 @@ a:hover {
   letter-spacing: -0.01em;
 }
 
-.brand-mark {
+.brand-mark { /* used by AppShell.tsx */
   width: 26px;
   height: 26px;
   color: var(--pine);
 }
 
-.nav {
+.nav { /* used by AppShell.tsx */
   display: flex;
   gap: var(--s-1);
   flex-wrap: wrap;
 }
 
-.nav-link {
+.nav-link { /* used by AppShell.tsx */
   padding: var(--s-1) var(--s-3);
   border-radius: var(--radius);
   color: var(--ink);
@@ -136,18 +136,18 @@ a:hover {
   font-weight: 500;
 }
 
-.nav-link:hover {
+.nav-link:hover { /* used by AppShell.tsx */
   background: var(--paper);
   color: var(--ink);
 }
 
-.nav-link[aria-current="page"] {
+.nav-link[aria-current="page"] { /* used by AppShell.tsx */
   background: var(--pine-wash);
   color: var(--pine-ink);
   font-weight: 650;
 }
 
-.whoami {
+.whoami { /* used by AppShell.tsx */
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -156,20 +156,20 @@ a:hover {
   font-size: var(--t-xs);
 }
 
-.whoami-name {
+.whoami-name { /* used by AppShell.tsx */
   color: var(--ink);
   font-weight: 650;
   font-size: var(--t-sm);
 }
 
 /* ------------------------------------------------------------------ page frame */
-.page {
+.page { /* used by AppShell.tsx, Protected.tsx, not-found.tsx */
   max-width: 1160px;
   margin: 0 auto;
   padding: var(--s-6) var(--s-5) var(--s-7);
 }
 
-.page-head {
+.page-head { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -178,7 +178,7 @@ a:hover {
   margin-bottom: var(--s-5);
 }
 
-.page-title {
+.page-title { /* used by AdminConsole.tsx, DocumentReader.tsx, DocumentRegister.tsx, SystemStatus.tsx, page.tsx */
   font-family: var(--serif);
   font-size: var(--t-2xl);
   font-weight: 600;
@@ -187,34 +187,34 @@ a:hover {
   margin: 0 0 var(--s-2);
 }
 
-.page-lede {
+.page-lede { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx, page.tsx */
   margin: 0;
   max-width: var(--measure);
   color: var(--muted);
   font-size: var(--t-md);
 }
 
-.section-title {
+.section-title { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
   font-family: var(--serif);
   font-size: var(--t-lg);
   font-weight: 600;
   margin: 0 0 var(--s-3);
 }
 
-.block {
+.block { /* used by AdminConsole.tsx, SystemStatus.tsx */
   margin-top: var(--s-6);
 }
 
-.muted {
+.muted { /* used by AdminConsole.tsx, AnswerView.tsx, DocumentReader.tsx, DocumentRegister.tsx, Protected.tsx +3 */
   color: var(--muted);
 }
 
-.small {
+.small { /* used by DocumentReader.tsx, page.tsx */
   font-size: var(--t-xs);
 }
 
 /* ------------------------------------------------------------------ buttons */
-.button-primary {
+.button-primary { /* used by AdminConsole.tsx, AskDesk.tsx */
   font: inherit;
   font-weight: 650;
   padding: var(--s-2) var(--s-5);
@@ -225,17 +225,17 @@ a:hover {
   cursor: pointer;
 }
 
-.button-primary:hover {
+.button-primary:hover { /* used by AdminConsole.tsx, AskDesk.tsx */
   background: var(--pine-ink);
   border-color: var(--pine-ink);
 }
 
-.button-primary:disabled {
+.button-primary:disabled { /* used by AdminConsole.tsx, AskDesk.tsx */
   opacity: 0.55;
   cursor: progress;
 }
 
-.button-quiet {
+.button-quiet { /* used by AdminConsole.tsx, AppShell.tsx, DocumentRegister.tsx, SystemStatus.tsx */
   font: inherit;
   padding: var(--s-1) var(--s-3);
   border: 1px solid var(--rule);
@@ -245,17 +245,17 @@ a:hover {
   cursor: pointer;
 }
 
-.button-quiet:hover {
+.button-quiet:hover { /* used by AdminConsole.tsx, AppShell.tsx, DocumentRegister.tsx, SystemStatus.tsx */
   border-color: var(--pine);
   color: var(--pine-ink);
 }
 
-.button-quiet:disabled {
+.button-quiet:disabled { /* used by AdminConsole.tsx, AppShell.tsx, DocumentRegister.tsx, SystemStatus.tsx */
   opacity: 0.55;
   cursor: progress;
 }
 
-.button-row {
+.button-row { /* used by AdminConsole.tsx */
   display: flex;
   gap: var(--s-2);
   flex-wrap: wrap;
@@ -263,7 +263,7 @@ a:hover {
 }
 
 /* ------------------------------------------------------------------ notices */
-.notice {
+.notice { /* used by AdminConsole.tsx, AskDesk.tsx, DocumentReader.tsx, DocumentRegister.tsx, SystemStatus.tsx +1 */
   margin: 0 0 var(--s-4);
   padding: var(--s-3) var(--s-4);
   border-left: 4px solid var(--pine);
@@ -271,17 +271,17 @@ a:hover {
   max-width: 80ch;
 }
 
-.notice-error {
+.notice-error { /* used by AdminConsole.tsx, AskDesk.tsx, DocumentReader.tsx, DocumentRegister.tsx, SystemStatus.tsx +1 */
   border-left-color: var(--bad);
   background: var(--bad-wash);
 }
 
-.notice-ok {
+.notice-ok { /* used by AdminConsole.tsx */
   border-left-color: var(--good);
   background: var(--good-wash);
 }
 
-.empty {
+.empty { /* used by AdminConsole.tsx, DocumentReader.tsx, DocumentRegister.tsx, not-found.tsx */
   padding: var(--s-6) var(--s-5);
   background: var(--sheet);
   border: 1px dashed var(--rule);
@@ -289,7 +289,7 @@ a:hover {
 }
 
 /* ------------------------------------------------------------------ scope: the permission scope of every answer */
-.scope {
+.scope { /* used by ScopeLine.tsx */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -300,42 +300,42 @@ a:hover {
   margin-bottom: var(--s-5);
 }
 
-.scope-who {
+.scope-who { /* used by ScopeLine.tsx */
   font-weight: 650;
 }
 
-.scope-part {
+.scope-part { /* used by ScopeLine.tsx */
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
   color: var(--muted);
 }
 
-.scope-value {
+.scope-value { /* used by ScopeLine.tsx */
   color: var(--ink);
 }
 
 /* clearance: four ticks, filled up to the user's level */
-.ticks {
+.ticks { /* used by Marks.tsx */
   display: inline-flex;
   gap: 3px;
   vertical-align: middle;
 }
 
-.tick {
+.tick { /* used by Marks.tsx */
   width: 9px;
   height: 14px;
   border: 1px solid var(--muted);
   background: transparent;
 }
 
-.tick-on {
+.tick-on { /* used by Marks.tsx */
   background: var(--ink);
   border-color: var(--ink);
 }
 
 /* sensitivity: a small square in the level's colour + its name (colour is never the only signal) */
-.sens {
+.sens { /* used by Marks.tsx */
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -344,30 +344,30 @@ a:hover {
   white-space: nowrap;
 }
 
-.sens-dot {
+.sens-dot { /* used by Marks.tsx */
   width: 9px;
   height: 9px;
   flex: none;
 }
 
-.sens-0 {
+.sens-0 { /* no component uses it directly */
   color: var(--s0);
 }
 
-.sens-1 {
+.sens-1 { /* no component uses it directly */
   color: var(--s1);
 }
 
-.sens-2 {
+.sens-2 { /* no component uses it directly */
   color: var(--s2);
 }
 
-.sens-3 {
+.sens-3 { /* no component uses it directly */
   color: var(--s3);
 }
 
 /* ------------------------------------------------------------------ asking */
-.ask {
+.ask { /* used by AskDesk.tsx */
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--s-3);
@@ -375,7 +375,7 @@ a:hover {
   max-width: 880px;
 }
 
-.ask-label {
+.ask-label { /* used by AskDesk.tsx */
   grid-column: 1 / -1;
   font-family: var(--serif);
   font-size: var(--t-xl);
@@ -383,7 +383,7 @@ a:hover {
   letter-spacing: -0.01em;
 }
 
-.ask-input {
+.ask-input { /* used by AskDesk.tsx */
   font: inherit;
   font-family: var(--serif);
   font-size: var(--t-lg);
@@ -399,25 +399,25 @@ a:hover {
   width: 100%;
 }
 
-.ask-input::placeholder {
+.ask-input::placeholder { /* used by AskDesk.tsx */
   color: var(--muted);
   opacity: 0.8;
 }
 
-.ask-input:focus-visible {
+.ask-input:focus-visible { /* used by AskDesk.tsx */
   outline: none;
   border-bottom-color: var(--pine);
   box-shadow: 0 2px 0 0 var(--pine);
 }
 
-.ask-hint {
+.ask-hint { /* used by AskDesk.tsx */
   grid-column: 1 / -1;
   margin: 0;
   color: var(--muted);
   font-size: var(--t-xs);
 }
 
-.tries {
+.tries { /* used by AskDesk.tsx */
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
@@ -427,7 +427,7 @@ a:hover {
   max-width: 880px;
 }
 
-.try {
+.try { /* used by AskDesk.tsx */
   font: inherit;
   font-size: var(--t-xs);
   padding: var(--s-1) var(--s-3);
@@ -439,46 +439,46 @@ a:hover {
   text-align: left;
 }
 
-.try:hover {
+.try:hover { /* used by AskDesk.tsx */
   border-color: var(--pine);
   background: var(--sheet);
 }
 
 /* ------------------------------------------------------------------ one question and its answer */
-.exchanges {
+.exchanges { /* used by AskDesk.tsx */
   margin-top: var(--s-6);
   display: flex;
   flex-direction: column;
   gap: var(--s-6);
 }
 
-.exchange {
+.exchange { /* used by AskDesk.tsx */
   background: var(--sheet);
   border-top: 3px solid var(--ink);
   padding: var(--s-5) var(--s-5) var(--s-4);
 }
 
-.question {
+.question { /* used by AskDesk.tsx */
   margin: 0 0 var(--s-4);
   font-weight: 650;
   font-size: var(--t-md);
   max-width: var(--measure);
 }
 
-.answer-grid {
+.answer-grid { /* used by AnswerView.tsx */
   display: grid;
   grid-template-columns: minmax(0, var(--measure)) minmax(220px, 1fr);
   gap: var(--s-6);
 }
 
-.answer {
+.answer { /* used by AnswerView.tsx, stream.ts, types.ts */
   font-family: var(--serif);
   font-size: 1.1875rem;
   line-height: 1.62;
   margin: 0;
 }
 
-.cite {
+.cite { /* used by AnswerView.tsx */
   font-family: var(--sans);
   font-size: 0.7em;
   font-weight: 700;
@@ -491,12 +491,12 @@ a:hover {
   border-radius: 2px;
 }
 
-.cite-active {
+.cite-active { /* used by AnswerView.tsx */
   background: var(--highlight);
   color: var(--ink);
 }
 
-.redacted {
+.redacted { /* used by AnswerView.tsx */
   font-family: var(--sans);
   font-size: 0.78em;
   font-weight: 600;
@@ -508,7 +508,7 @@ a:hover {
 }
 
 /* the margin: numbered sources */
-.notes {
+.notes { /* used by AnswerView.tsx */
   margin: 0;
   padding: 0;
   list-style: none;
@@ -520,7 +520,7 @@ a:hover {
   font-size: var(--t-xs);
 }
 
-.note {
+.note { /* used by AnswerView.tsx */
   display: grid;
   grid-template-columns: 1.4em minmax(0, 1fr);
   gap: var(--s-1);
@@ -528,23 +528,23 @@ a:hover {
   border-radius: 2px;
 }
 
-.note-active {
+.note-active { /* used by AnswerView.tsx */
   background: var(--highlight);
 }
 
-.note-number {
+.note-number { /* used by AnswerView.tsx */
   font-weight: 700;
   color: var(--pine);
 }
 
-.note-title {
+.note-title { /* used by AnswerView.tsx */
   font-family: var(--serif);
   font-size: var(--t-sm);
   font-weight: 600;
   color: var(--ink);
 }
 
-.note-meta {
+.note-meta { /* used by AnswerView.tsx */
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-3);
@@ -552,14 +552,14 @@ a:hover {
 }
 
 /* refusal: not an error - a clear, calm boundary */
-.refusal {
+.refusal { /* used by AnswerView.tsx */
   max-width: var(--measure);
   padding: var(--s-4) var(--s-5);
   border: 1px dashed var(--muted);
   background: var(--paper);
 }
 
-.refusal-text {
+.refusal-text { /* used by AnswerView.tsx */
   margin: 0 0 var(--s-2);
   font-family: var(--serif);
   font-size: var(--t-lg);
@@ -567,7 +567,7 @@ a:hover {
 }
 
 /* how the answer was checked: the steps of the graph */
-.ledger {
+.ledger { /* used by StepLedger.tsx */
   margin: 0;
   padding: 0;
   list-style: none;
@@ -575,7 +575,7 @@ a:hover {
   max-width: var(--measure);
 }
 
-.ledger-step {
+.ledger-step { /* used by StepLedger.tsx */
   counter-increment: step;
   display: grid;
   grid-template-columns: 2.2em minmax(0, 1fr);
@@ -584,18 +584,18 @@ a:hover {
   color: var(--muted);
 }
 
-.ledger-step::before {
+.ledger-step::before { /* used by StepLedger.tsx */
   content: counter(step);
   font-weight: 700;
   color: var(--pine);
 }
 
-.ledger-current {
+.ledger-current { /* used by StepLedger.tsx */
   color: var(--ink);
   font-weight: 600;
 }
 
-.ledger-current::after {
+.ledger-current::after { /* used by StepLedger.tsx */
   content: "";
   grid-column: 2;
   height: 2px;
@@ -614,7 +614,7 @@ a:hover {
   }
 }
 
-.receipt {
+.receipt { /* used by AskDesk.tsx */
   margin: var(--s-4) 0 0;
   padding-top: var(--s-3);
   border-top: 1px solid var(--rule);
@@ -625,55 +625,55 @@ a:hover {
   font-size: var(--t-xs);
 }
 
-.receipt-hash {
+.receipt-hash { /* used by AdminConsole.tsx, AskDesk.tsx */
   font-variant-numeric: tabular-nums slashed-zero;
   letter-spacing: 0.02em;
   color: var(--ink);
 }
 
-.details {
+.details { /* used by AskDesk.tsx */
   margin-top: var(--s-3);
   font-size: var(--t-xs);
 }
 
-.details-summary {
+.details-summary { /* used by AskDesk.tsx */
   cursor: pointer;
   color: var(--pine);
   font-weight: 600;
 }
 
 /* ------------------------------------------------------------------ documents */
-.dept {
+.dept { /* used by DocumentRegister.tsx */
   margin-top: var(--s-6);
 }
 
-.table {
+.table { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
   width: 100%;
   border-collapse: collapse;
   background: var(--sheet);
 }
 
-.table-fixed {
+.table-fixed { /* used by DocumentRegister.tsx */
   table-layout: fixed; /* the same columns in every department's table */
 }
 
-.col-doc {
+.col-doc { /* used by DocumentRegister.tsx */
   width: 52%;
 }
 
-.col-sens {
+.col-sens { /* used by DocumentRegister.tsx */
   width: 18%;
 }
 
-.col-src {
+.col-src { /* used by DocumentRegister.tsx */
   width: 18%;
 }
 
-.col-num {
+.col-num { /* used by DocumentRegister.tsx */
   width: 12%;
 }
 
-.th {
+.th { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
   text-align: left;
   font-size: var(--t-xs);
   font-weight: 650;
@@ -682,18 +682,18 @@ a:hover {
   border-bottom: 2px solid var(--ink);
 }
 
-.td {
+.td { /* used by AdminConsole.tsx, DocumentRegister.tsx, SystemStatus.tsx */
   padding: var(--s-2) var(--s-3);
   border-bottom: 1px solid var(--rule);
   vertical-align: top;
 }
 
-.td-num {
+.td-num { /* used by DocumentRegister.tsx, SystemStatus.tsx */
   text-align: right;
   width: 7ch;
 }
 
-.doc-link {
+.doc-link { /* used by DocumentRegister.tsx */
   font-family: var(--serif);
   font-size: var(--t-md);
   font-weight: 600;
@@ -701,24 +701,24 @@ a:hover {
   color: var(--ink);
 }
 
-.doc-link:hover {
+.doc-link:hover { /* used by DocumentRegister.tsx */
   color: var(--pine);
   text-decoration: underline;
 }
 
-.doc-id {
+.doc-id { /* used by DocumentRegister.tsx */
   display: block;
   color: var(--muted);
   font-size: var(--t-xs);
 }
 
-.reader {
+.reader { /* used by DocumentReader.tsx */
   background: var(--sheet);
   padding: var(--s-6);
   max-width: calc(var(--measure) + 2 * var(--s-6));
 }
 
-.reader-meta {
+.reader-meta { /* used by DocumentReader.tsx */
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2) var(--s-5);
@@ -726,25 +726,25 @@ a:hover {
   margin-bottom: var(--s-5);
 }
 
-.passage {
+.passage { /* used by DocumentReader.tsx */
   padding: var(--s-3) var(--s-4);
   margin: 0 calc(-1 * var(--s-4)) var(--s-3);
   border-left: 3px solid transparent;
   scroll-margin-top: var(--s-6);
 }
 
-.passage-cited {
+.passage-cited { /* used by DocumentReader.tsx */
   border-left-color: var(--pine);
   background: var(--highlight);
 }
 
-.passage-path {
+.passage-path { /* used by DocumentReader.tsx */
   margin: 0 0 var(--s-1);
   font-size: var(--t-xs);
   color: var(--muted);
 }
 
-.passage-text {
+.passage-text { /* used by DocumentReader.tsx */
   margin: 0;
   font-family: var(--serif);
   font-size: var(--t-md);
@@ -753,19 +753,19 @@ a:hover {
 }
 
 /* ------------------------------------------------------------------ admin + system */
-.panels {
+.panels { /* used by AdminConsole.tsx, SystemStatus.tsx */
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: var(--s-4);
 }
 
-.panel {
+.panel { /* used by AdminConsole.tsx, SystemStatus.tsx */
   background: var(--sheet);
   padding: var(--s-4) var(--s-5);
   border-top: 3px solid var(--ink);
 }
 
-.kv {
+.kv { /* used by AdminConsole.tsx, SystemStatus.tsx */
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--s-1) var(--s-4);
@@ -773,48 +773,48 @@ a:hover {
   font-size: var(--t-xs);
 }
 
-.kv-key {
+.kv-key { /* used by AdminConsole.tsx, SystemStatus.tsx */
   color: var(--muted);
 }
 
-.kv-value {
+.kv-value { /* used by AdminConsole.tsx, SystemStatus.tsx */
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.verdict {
+.verdict { /* used by AdminConsole.tsx, SystemStatus.tsx */
   font-weight: 650;
 }
 
-.verdict-good {
+.verdict-good { /* used by AdminConsole.tsx, SystemStatus.tsx */
   color: var(--good);
 }
 
-.verdict-bad {
+.verdict-bad { /* used by AdminConsole.tsx, SystemStatus.tsx */
   color: var(--bad);
 }
 
-.gate {
+.gate { /* used by AdminConsole.tsx */
   display: flex;
   gap: var(--s-2);
   align-items: baseline;
 }
 
 /* ------------------------------------------------------------------ sign-in */
-.signin {
+.signin { /* used by page.tsx */
   max-width: 760px;
   margin: 0 auto;
   padding: var(--s-7) var(--s-5);
 }
 
-.people {
+.people { /* used by page.tsx */
   margin: var(--s-5) 0;
   padding: 0;
   list-style: none;
   border-top: 2px solid var(--ink);
 }
 
-.person {
+.person { /* used by page.tsx */
   width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -829,27 +829,27 @@ a:hover {
   cursor: pointer;
 }
 
-.person:hover {
+.person:hover { /* used by page.tsx */
   background: var(--sheet);
 }
 
-.person:disabled {
+.person:disabled { /* used by page.tsx */
   cursor: progress;
 }
 
-.person-name {
+.person-name { /* used by page.tsx */
   font-family: var(--serif);
   font-size: var(--t-md);
   font-weight: 600;
 }
 
-.person-scope {
+.person-scope { /* used by page.tsx */
   grid-column: 1;
   color: var(--muted);
   font-size: var(--t-xs);
 }
 
-.person-side {
+.person-side { /* used by page.tsx */
   grid-row: 1 / span 2;
   grid-column: 2;
   display: flex;
@@ -860,7 +860,7 @@ a:hover {
   color: var(--muted);
 }
 
-.tag {
+.tag { /* used by page.tsx */
   font-size: var(--t-xs);
   font-weight: 650;
   padding: 0 var(--s-2);
@@ -871,37 +871,37 @@ a:hover {
 
 /* ------------------------------------------------------------------ small screens */
 @media (max-width: 860px) {
-  .answer-grid {
+  .answer-grid { /* used by AnswerView.tsx */
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-4);
   }
 
-  .notes {
+  .notes { /* used by AnswerView.tsx */
     border-left: 0;
     border-top: 1px solid var(--rule);
     padding-left: 0;
     padding-top: var(--s-3);
   }
 
-  .ask {
+  .ask { /* used by AskDesk.tsx */
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .whoami {
+  .whoami { /* used by AppShell.tsx */
     margin-left: 0;
   }
 
-  .reader {
+  .reader { /* used by DocumentReader.tsx */
     padding: var(--s-4);
   }
 
-  .exchange {
+  .exchange { /* used by AskDesk.tsx */
     padding: var(--s-4) var(--s-3);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ledger-current::after {
+  .ledger-current::after { /* used by StepLedger.tsx */
     animation: none;
     background: var(--pine);
     width: 30%;

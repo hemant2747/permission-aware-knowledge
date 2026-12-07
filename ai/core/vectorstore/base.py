@@ -28,6 +28,9 @@ from dataclasses import dataclass, field  # light data containers
 from typing import Any, Iterator, Protocol, runtime_checkable  # typing for the protocol
 
 
+# used by core/vectorstore/json_store.py (JsonVectorStore.__init__, JsonVectorStore._load, JsonVectorStore.get);
+#   core/vectorstore/mongo_store.py (MongoVectorStore.get, MongoVectorStore.iter_records, MongoVectorStore.search); used here by
+#   Hit, VectorStore.get, VectorStore.iter_records, VectorStore.upsert
 @dataclass
 class Record:
     """One item in a collection: a document chunk with its ACL metadata."""
@@ -38,6 +41,8 @@ class Record:
     vector: list[float] | None = None  # the embedding (None when a backend returns records without vectors)
 
 
+# used by core/vectorstore/json_store.py (JsonVectorStore.search); core/vectorstore/mongo_store.py (MongoVectorStore.search); used
+#   here by VectorStore.search; tested in test_platform.py
 @dataclass
 class Hit:
     """A search result: the record and its score (cosine -1..1 for dense search; BM25, fused or reranked scores
@@ -54,18 +59,30 @@ class VectorStore(Protocol):
 
     collection: str  # collection name, e.g. "kb"
 
+    # used by core/ingest.py (ingest); tested in test_platform.py
     def upsert(self, records: list[Record]) -> int: ...  # insert or replace by id; returns how many
+    # used by core/retrieval.py (retrieve); k1/agents.py (deny_probe)
     def search(self, vector: list[float], k: int, filter: dict | None = None) -> list[Hit]: ...  # top-k by cosine
     def get(self, ids: list[str]) -> list[Record]: ...  # fetch by id
+    # used by agent_api/routes.py (admin_stats, document, documents); core/graphrag.py (build_graph); core/ingest.py (ingest);
+    #   core/retrieval.py (__init__); k1/agents.py (graph_context); tested in test_k1.py, test_platform.py
     def iter_records(self, filter: dict | None = None) -> Iterator[Record]: ...  # scan (optionally filtered)
+    # used by core/ingest.py (ingest)
     def delete(self, filter: dict) -> int: ...  # delete matching records; returns how many
+    # used by agent_api/routes.py (admin_stats); core/bootstrap.py (_stale_stores, ingest, needs_ingest); core/ingest.py (ingest);
+    #   scripts/doctor.py (acl_ok, main); tested in test_platform.py
     def count(self, filter: dict | None = None) -> int: ...  # number of (matching) records
+    # used by core/bootstrap.py (ingest); tested in test_platform.py
     def reset(self) -> None: ...  # drop everything and adopt the current embedding fingerprint (ingest --force)
 
+    # used by agent_api/routes.py (_scope, admin_ingest, admin_stats); core/bootstrap.py (ingest); core/retrieval.py (bm25_for);
+    #   tested in test_platform.py
     @property
     def version(self) -> int: ...  # write counter: derived indexes (BM25) and caches key on it
 
 
+# used by core/vectorstore/json_store.py (JsonVectorStore._check, JsonVectorStore.upsert); core/vectorstore/mongo_store.py
+#   (MongoVectorStore._check, MongoVectorStore.upsert)
 class EmbeddingMismatch(RuntimeError):
     """Raised when a collection was built with a different embedding model/dimension than the current config."""
 
@@ -73,7 +90,7 @@ class EmbeddingMismatch(RuntimeError):
 # --------------------------------------------------------------------------- #
 # Filter evaluation (Python side)                                              #
 # --------------------------------------------------------------------------- #
-def _cmp(stored: Any, op: str, arg: Any) -> bool:
+def _cmp(stored: Any, op: str, arg: Any) -> bool:  # used here by match_filter
     """Apply one operator to one stored value (or list of values) the way MongoDB does."""
     values = stored if isinstance(stored, list) else [stored]  # treat scalars as one-element lists
     if op == "$eq":  # equality
@@ -100,6 +117,8 @@ def _cmp(stored: Any, op: str, arg: Any) -> bool:
     raise ValueError(f"unsupported filter operator {op}")  # anything else is a programming error
 
 
+# used by core/vectorstore/json_store.py (JsonVectorStore.delete, JsonVectorStore.iter_records, JsonVectorStore.mask); tested in
+#   test_k1.py
 def match_filter(meta: dict[str, Any], flt: dict | None) -> bool:
     """True if a record's metadata satisfies a MongoDB-style filter (all top-level conditions must hold)."""
     if not flt:  # no filter: everything matches
@@ -121,6 +140,7 @@ def match_filter(meta: dict[str, Any], flt: dict | None) -> bool:
     return True  # every condition held
 
 
+# used by core/vectorstore/mongo_store.py (MongoVectorStore.count, MongoVectorStore.delete, MongoVectorStore.iter_records)
 def prefix_filter(flt: dict | None, prefix: str = "metadata.") -> dict:
     """Rewrite {"tenant": "acme"} -> {"metadata.tenant": "acme"} for MongoDB (metadata is a sub-document)."""
     if not flt:  # no filter

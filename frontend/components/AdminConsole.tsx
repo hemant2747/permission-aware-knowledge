@@ -24,7 +24,7 @@ import type { AdminStats, AuditEntry, EvalStatus } from "@/lib/types"; // payloa
 import { errorText, useApi } from "@/lib/useApi"; // data loading
 
 /** A label/value list. */
-function KV({ rows }: { rows: [string, React.ReactNode][] }) {
+function KV({ rows }: { rows: [string, React.ReactNode][] }) {  // used here by AdminConsole
   return (
     <dl className="kv">
       {rows.map(([k, v]) => (
@@ -38,17 +38,18 @@ function KV({ rows }: { rows: [string, React.ReactNode][] }) {
 }
 
 /** "Passed" in green or "Failed" in red, with the words (colour is never the only signal). */
+// used here by AdminConsole
 function Verdict({ ok, yes = "Passed", no = "Failed" }: { ok: boolean; yes?: string; no?: string }) {
   return <span className={ok ? "verdict verdict-good" : "verdict verdict-bad"}>{ok ? yes : no}</span>;
 }
 
 /** What happened to one question, from its audit entry. */
-function outcome(e: AuditEntry): string {
+function outcome(e: AuditEntry): string {  // used here by AdminConsole
   if (e.event_type === "k1.answer.cached") return "Answered from the cache"; // reused
   return e.payload.refused ? "Refused" : "Answered"; // normal answer or refusal
 }
 
-export default function AdminConsole() {
+export default function AdminConsole() {  // used by app/admin/page.tsx
   const { user } = useSession(); // signed in (Protected guarantees it)
   const admin = user?.is_admin === true; // only admins load anything
   const stats = useApi<AdminStats>("/k1/admin/stats", { enabled: admin }); // index, graph, cache, safety

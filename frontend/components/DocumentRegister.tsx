@@ -18,7 +18,7 @@ import { errorText, useApi } from "@/lib/useApi"; // data loading
 import { SensitivityMark } from "./Marks"; // sensitivity label
 import ScopeLine from "./ScopeLine"; // permission scope
 
-export default function DocumentRegister() {
+export default function DocumentRegister() {  // used by app/documents/page.tsx
   const { user } = useSession(); // signed in (Protected guarantees it)
   const { data, error, reload } = useApi<{ documents: DocumentRow[]; count: number }>("/k1/documents"); // the list
   const groups = new Map<string, DocumentRow[]>(); // department -> rows (in the server's order)

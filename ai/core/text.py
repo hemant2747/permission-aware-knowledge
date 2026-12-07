@@ -30,12 +30,12 @@ import re  # regular expressions for word and sentence splitting
 
 # A "word": starts with a letter or digit, may continue with letters, digits, _ - . @
 # (keeps tokens such as "user002@contoso.example", "T1550.004" and "185.220.101.47" whole)
-_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_\-\.@]*")
+_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_\-\.@]*")  # used here by tokenize
 # Sentence boundary: after . ! or ?, followed by whitespace and an upper-case letter, digit, quote or bracket
-_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
+_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")  # used here by sentences
 
 # Words that carry no meaning for retrieval; dropped so they do not dominate the hash features
-STOPWORDS = frozenset(
+STOPWORDS = frozenset(  # used by core/retrieval.py (_mq_offline); used here by tokenize
     """a an and are as at be but by can could did do does for from had has have how
     i if in into is it its may me might my no not of on or our please should so
     such than that the their them then there these they this to us was we were
@@ -44,7 +44,7 @@ STOPWORDS = frozenset(
 )
 
 
-def stem(word: str) -> str:
+def stem(word: str) -> str:  # used here by tokenize
     """A tiny suffix stripper (not Porter): enough to make 'policies' match 'policy'.
 
     Outcome: the word with one common English suffix removed, or the word unchanged.
@@ -57,6 +57,8 @@ def stem(word: str) -> str:
     return w  # no suffix matched: return the word as it was
 
 
+# used by core/embeddings.py (HashEmbeddings._features); core/retrieval.py (BM25Index.__init__, BM25Index.search); used here by
+#   overlap_score
 def tokenize(text: str, *, drop_stopwords: bool = True) -> list[str]:
     """Lower-case, split into words, optionally drop stop-words, then stem each word."""
     toks = [t.lower().strip(".-") for t in _WORD.findall(text)]  # find words, lower-case, trim trailing dots/dashes
@@ -66,6 +68,8 @@ def tokenize(text: str, *, drop_stopwords: bool = True) -> list[str]:
     return [stem(t) for t in toks]  # normalise word endings so variants match
 
 
+# used by core/chunking.py (semantic, sentence_window); core/graphrag.py (_extract_offline); k1/agents.py (_synth_offline,
+#   injection_scan, validate)
 def sentences(text: str) -> list[str]:
     """Split prose into sentences; bullet and numbered lines become their own sentences."""
     out: list[str] = []  # collected sentences
@@ -83,6 +87,8 @@ def approx_tokens(text: str) -> int:
     return int(len(text.split()) * 1.3) + 1  # +1 so an empty string still counts as one token
 
 
+# used by core/graphrag.py (KnowledgeGraph.global_search, _map_offline); core/retrieval.py (lexical_rerank); k1/agents.py
+#   (_entail_offline, _support, _synth_offline)
 def overlap_score(claim: str, evidence: str) -> float:
     """Fraction of the claim's content words that also appear in the evidence (0.0 to 1.0).
 

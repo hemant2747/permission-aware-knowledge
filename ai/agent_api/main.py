@@ -47,9 +47,11 @@ from core.vectorstore import get_store  # readiness check of the "kb" collection
 from . import datawatch  # recreate ai/data/ while running
 from .security import require_service_token  # shared secret for /metrics
 
+# used here by create_app, lifespan, request_context
 log = logging.getLogger("api")  # logger "api"
 
 
+# used here by create_app
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Start-up: recreate ai/data/ if needed (seed files, index, graph), compile the K1 graph once, and start the
@@ -73,7 +75,7 @@ async def lifespan(app: FastAPI):
     datawatch.stop()  # end the background check
 
 
-def create_app() -> FastAPI:
+def create_app() -> FastAPI:  # used here by  and at module level
     """Application factory: build and configure the agent service."""
     s = get_settings()  # current configuration
     setup_logging(s.log_level)  # same format as uvicorn's lines
@@ -141,4 +143,5 @@ def create_app() -> FastAPI:
     return app  # configured app
 
 
+# used here by create_app, health, metrics, ready; tested in test_agent_api.py
 app = create_app()  # module-level app object ("agent_api.main:app")

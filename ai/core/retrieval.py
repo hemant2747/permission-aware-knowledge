@@ -45,7 +45,7 @@ from .vectorstore import Hit, VectorStore, get_store, match_filter  # storage co
 # --------------------------------------------------------------------------- #
 # BM25                                                                          #
 # --------------------------------------------------------------------------- #
-class BM25Index:
+class BM25Index:  # used here by bm25_for and at module level
     """Okapi BM25 (k1=1.5, b=0.75) over an inverted index, scored with NumPy.
 
     Only documents containing a query term are touched (postings lists) and ACL masks are cached per filter,
@@ -53,7 +53,7 @@ class BM25Index:
     0.23 ms at 100k chunks after introducing the inverted index).
     """
 
-    def __init__(self, store: VectorStore, k1: float = 1.5, b: float = 0.75):
+    def __init__(self, store: VectorStore, k1: float = 1.5, b: float = 0.75):  # used here by bm25_for and at module level
         self.k1, self.b = k1, b  # term-frequency saturation and length normalisation
         self.records = list(store.iter_records())  # snapshot of every chunk
         postings: dict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))  # term -> (rows, tfs)
@@ -73,7 +73,7 @@ class BM25Index:
                     for t, (ix, _) in self.post.items()}
         self._masks: dict[str, np.ndarray] = {}  # filter -> allowed rows
 
-    def _mask(self, flt: dict) -> np.ndarray:
+    def _mask(self, flt: dict) -> np.ndarray:  # used here by BM25Index.search
         """Rows allowed by the filter (cached: users share a handful of permission scopes)."""
         key = json.dumps(flt, sort_keys=True, default=str)  # stable key
         if key not in self._masks:  # first time for this filter
@@ -101,11 +101,13 @@ class BM25Index:
         return [Hit(self.records[i], float(scores[i]), "bm25") for i in top]  # hits
 
 
+# used here by bm25_for, reset_bm25
 _BM25: dict[tuple[str, int], BM25Index] = {}  # (collection, store version) -> index
+# used here by bm25_for
 _BM25_LOCK = threading.Lock()  # parallel department retrievers must not build it several times
 
 
-def bm25_for(store: VectorStore) -> BM25Index:
+def bm25_for(store: VectorStore) -> BM25Index:  # used here by Retriever.retrieve
     """The BM25 index of a store, rebuilt automatically after any write (the key includes store.version)."""
     key = (store.collection, store.version)  # changes after every ingest
     idx = _BM25.get(key)  # built already?
@@ -119,7 +121,7 @@ def bm25_for(store: VectorStore) -> BM25Index:
     return idx  # ready
 
 
-def reset_bm25() -> None:
+def reset_bm25() -> None:  # used by core/bootstrap.py (heal)
     """Forget built indexes (core.reset_all(); the data folder was recreated)."""
     _BM25.clear()  # rebuilt on next use
 
@@ -127,7 +129,7 @@ def reset_bm25() -> None:
 # --------------------------------------------------------------------------- #
 # Fusion, reranking, diversification                                            #
 # --------------------------------------------------------------------------- #
-def rrf(result_lists: list[list[Hit]], k: int = 60) -> list[Hit]:
+def rrf(result_lists: list[list[Hit]], k: int = 60) -> list[Hit]:  # used here by Retriever.retrieve; tested in test_platform.py
     """Reciprocal Rank Fusion: score(d) = sum over lists of 1 / (k + rank(d))."""
     scores: dict[str, float] = defaultdict(float)  # chunk id -> fused score
     best: dict[str, Hit] = {}  # chunk id -> a hit carrying its record (prefer one with a vector, for MMR)
@@ -140,7 +142,7 @@ def rrf(result_lists: list[list[Hit]], k: int = 60) -> list[Hit]:
     return [Hit(best[i].record, scores[i], "fused") for i in fused]  # fused hits
 
 
-def lexical_rerank(query: str, hits: list[Hit]) -> list[Hit]:
+def lexical_rerank(query: str, hits: list[Hit]) -> list[Hit]:  # used here by Retriever.retrieve
     """Cheap reranker: query-term coverage of the chunk, blended with its incoming rank."""
     out = []  # rescored hits
     for rank, h in enumerate(hits):  # incoming order
@@ -149,6 +151,7 @@ def lexical_rerank(query: str, hits: list[Hit]) -> list[Hit]:
     return sorted(out, key=lambda h: -h.score)  # best first
 
 
+# used here by cross_encoder_rerank
 @lru_cache(maxsize=1)  # the model is large: load once
 def _cross_encoder(model: str):
     """sentence-transformers CrossEncoder (RERANKER=cross_encoder, [hf] extra)."""
@@ -157,7 +160,7 @@ def _cross_encoder(model: str):
     return CrossEncoder(model, max_length=512)  # e.g. BAAI/bge-reranker-base
 
 
-def cross_encoder_rerank(query: str, hits: list[Hit], model: str) -> list[Hit]:
+def cross_encoder_rerank(query: str, hits: list[Hit], model: str) -> list[Hit]:  # used here by Retriever.retrieve
     """Joint query-passage scoring: 10-30x slower than bi-encoders, so only on the fused top-N."""
     if not hits:  # nothing to score
         return hits  # unchanged
@@ -165,7 +168,7 @@ def cross_encoder_rerank(query: str, hits: list[Hit], model: str) -> list[Hit]:
     return [Hit(h.record, float(s), h.source) for s, h in sorted(zip(scores, hits), key=lambda x: -x[0])]  # best first
 
 
-def mmr(query_vec: list[float], hits: list[Hit], k: int, lam: float = 0.7) -> list[Hit]:
+def mmr(query_vec: list[float], hits: list[Hit], k: int, lam: float = 0.7) -> list[Hit]:  # used here by Retriever.retrieve
     """Maximal Marginal Relevance: pick relevant chunks that are not near-duplicates of chunks already picked."""
     cands = [h for h in hits if h.record.vector is not None]  # MMR needs vectors
     if len(cands) <= k or not cands:  # nothing to choose between
@@ -191,12 +194,13 @@ def mmr(query_vec: list[float], hits: list[Hit], k: int, lam: float = 0.7) -> li
 # --------------------------------------------------------------------------- #
 # Query transformation                                                          #
 # --------------------------------------------------------------------------- #
-class QueryVariants(BaseModel):
+class QueryVariants(BaseModel):  # used here by multi_query
     """Answer schema of the multi-query prompt."""
 
     queries: list[str]  # alternative phrasings
 
 
+# used here by multi_query
 MULTI_QUERY_SYS = """Rewrite the user's question into 3 different search queries that would find the answer in a
 company knowledge base. Use synonyms and expand acronyms. Return JSON {"queries": [...]}."""
 
@@ -209,7 +213,7 @@ def _mq_offline(messages):
     return {"queries": [q, kw]}  # two variants
 
 
-def multi_query(question: str) -> list[str]:
+def multi_query(question: str) -> list[str]:  # used here by Retriever.retrieve
     """The question plus up to 3 rewrites; any model failure falls back to the question alone."""
     try:  # the small model may fail or time out
         out = ask_json("multi_query", MULTI_QUERY_SYS, question, QueryVariants, role="small")  # rewrites
@@ -218,6 +222,7 @@ def multi_query(question: str) -> list[str]:
         return [question]  # just the question
 
 
+# used here by hyde
 HYDE_SYS = ("Write a short passage (3-4 sentences) that would plausibly answer the question, as it might appear "
             "in a company policy document.")
 
@@ -236,9 +241,10 @@ def hyde(question: str) -> str:
 # --------------------------------------------------------------------------- #
 # The retriever                                                                 #
 # --------------------------------------------------------------------------- #
-class Retriever:
+class Retriever:  # used by k1/agents.py (retrieve_source); scripts/chunking_experiment.py (_sweep); tested in test_platform.py
     """Configured retrieval pipeline over one collection."""
 
+    # used by k1/agents.py (retrieve_source); scripts/chunking_experiment.py (_sweep); tested in test_platform.py
     def __init__(self, collection: str = "kb", *, mode: str | None = None, top_k: int | None = None,
                  reranker: str | None = None, use_multi_query: bool | None = None, use_mmr: bool = True):
         s = get_settings()  # defaults come from .env
@@ -251,6 +257,7 @@ class Retriever:
         self.use_multi_query = s.multi_query if use_multi_query is None else use_multi_query  # rewrites on/off
         self.use_mmr = use_mmr  # diversification on/off
 
+    # used by k1/agents.py (retrieve_source); scripts/chunking_experiment.py (_sweep); tested in test_platform.py
     def retrieve(self, query: str, filter: dict | None = None, k: int | None = None) -> list[Hit]:
         """Top-k chunks for the query among those the filter allows (the filter reaches EVERY stage)."""
         k = k or self.k  # final count

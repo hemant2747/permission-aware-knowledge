@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "./api"; // backend calls
 
-interface Options<T> {
+interface Options<T> {  // used here by useApi
   pollMs?: number; // refresh interval while pollWhile is true
   pollWhile?: (data: T) => boolean; // decides whether to keep polling
   acceptStatus?: number[]; // non-2xx statuses whose body is still wanted
@@ -24,6 +24,8 @@ interface Options<T> {
   enabled?: boolean; // false = make no request (data stays null)
 }
 
+// used by components/AdminConsole.tsx, components/AskDesk.tsx, components/DocumentReader.tsx, components/DocumentRegister.tsx,
+//   components/SystemStatus.tsx
 export function useApi<T>(path: string, opts: Options<T> = {}) {
   const [data, setData] = useState<T | null>(null); // last good answer
   const [error, setError] = useState<ApiError | Error | null>(null); // last failure (cleared on success)
@@ -61,6 +63,8 @@ export function useApi<T>(path: string, opts: Options<T> = {}) {
 }
 
 /** Error text with the request id, for display. */
+// used by components/AdminConsole.tsx, components/AskDesk.tsx, components/DocumentReader.tsx, components/DocumentRegister.tsx,
+//   components/SystemStatus.tsx
 export function errorText(e: unknown): string {
   return e instanceof ApiError ? `${e.message} (request ${e.requestId})` : e instanceof Error ? e.message : String(e);
 }

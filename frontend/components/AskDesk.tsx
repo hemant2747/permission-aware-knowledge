@@ -23,7 +23,7 @@ import AnswerView from "./AnswerView"; // answer + margin notes
 import ScopeLine from "./ScopeLine"; // permission scope
 import StepLedger from "./StepLedger"; // graph steps
 
-const TRIES = [
+const TRIES = [  // used here by AskDesk
   "How many days of annual leave do full-time employees get?", // public HR policy
   "What is the maximum enterprise value approved for Project Falcon?", // restricted: CFO yes, intern no
   "When are team lunches held?", // a page with a prompt injection in it
@@ -32,7 +32,7 @@ const TRIES = [
   "What should I do when Kafka consumer lag exceeds the threshold?", // engineering runbook
 ];
 
-interface Exchange {
+interface Exchange {  // used here by AskDesk
   id: string; // unique per question on this page
   query: string; // the question
   steps: StepEvent[]; // graph steps so far
@@ -42,7 +42,7 @@ interface Exchange {
   ms?: number; // time to answer, measured in the browser
 }
 
-export default function AskDesk() {
+export default function AskDesk() {  // used by app/page.tsx
   const { user } = useSession(); // signed in (Protected guarantees it)
   const docsQ = useApi<{ documents: DocumentRow[] }>("/k1/documents"); // the user's documents
   const docs = useMemo(() => new Map((docsQ.data?.documents ?? []).map((d) => [d.doc_id, d])), [docsQ.data]); // by id

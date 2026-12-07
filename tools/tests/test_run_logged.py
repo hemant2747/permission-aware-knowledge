@@ -26,15 +26,20 @@ from pathlib import Path  # paths
 
 import pytest  # test framework
 
+# used here by _start
 RUNNER = Path(__file__).resolve().parents[1] / "run_logged.py"  # tools/run_logged.py
 
 
+# used here by test_big_log_is_rotated, test_deleted_logs_folder_comes_back_with_the_next_line,
+#   test_output_is_appended_and_exit_code_passed_on, test_periodic_check_recreates_the_folder_while_the_service_is_quiet
 def _start(log: Path, code: str, **env: str) -> subprocess.Popen:
     """Start the runner with a small Python program as the 'service'."""
     e = {**os.environ, **env}  # extra settings for this run (FOLDER_CHECK_SECONDS, LOG_MAX_MB)
     return subprocess.Popen([sys.executable, str(RUNNER), str(log), "--", sys.executable, "-c", code], env=e)  # runner + service
 
 
+# used here by test_deleted_logs_folder_comes_back_with_the_next_line,
+#   test_periodic_check_recreates_the_folder_while_the_service_is_quiet, test_stop_signal_to_the_runner_alone_stops_the_service
 def _wait_for(pred, seconds: float = 10.0) -> bool:
     """Poll until pred() is true or the time is up."""
     end = time.monotonic() + seconds  # deadline
@@ -45,6 +50,8 @@ def _wait_for(pred, seconds: float = 10.0) -> bool:
     return False  # timed out
 
 
+# used here by test_big_log_is_rotated, test_deleted_logs_folder_comes_back_with_the_next_line,
+#   test_output_is_appended_and_exit_code_passed_on, test_periodic_check_recreates_the_folder_while_the_service_is_quiet
 def _text(p: Path) -> str:
     """File content, or "" when it does not exist (yet)."""
     try:  # may be missing
@@ -53,7 +60,7 @@ def _text(p: Path) -> str:
         return ""  # treat as empty
 
 
-def test_output_is_appended_and_exit_code_passed_on(tmp_path):
+def test_output_is_appended_and_exit_code_passed_on(tmp_path):  # collected and run by pytest
     """stdout and stderr both land in the file, after what was there; the exit code is the service's."""
     log = tmp_path / "logs" / "svc.log"  # folder does not exist yet: created quietly
     log.parent.mkdir()  # simulate start-all's banner
@@ -67,7 +74,7 @@ def test_output_is_appended_and_exit_code_passed_on(tmp_path):
     assert "missing" not in out  # no recreate marker on a normal run
 
 
-def test_deleted_logs_folder_comes_back_with_the_next_line(tmp_path):
+def test_deleted_logs_folder_comes_back_with_the_next_line(tmp_path):  # collected and run by pytest
     """Delete logs/ while the service runs: its next line recreates the folder, after a marker line."""
     log = tmp_path / "logs" / "svc.log"  # target
     go = tmp_path / "go"  # the service waits for this file before its second line
@@ -84,7 +91,7 @@ def test_deleted_logs_folder_comes_back_with_the_next_line(tmp_path):
     assert "svc.log was missing (deleted) - recreated" in out  # marker explains the gap
 
 
-def test_periodic_check_recreates_the_folder_while_the_service_is_quiet(tmp_path):
+def test_periodic_check_recreates_the_folder_while_the_service_is_quiet(tmp_path):  # collected and run by pytest
     """The service prints nothing after the delete; the check every FOLDER_CHECK_SECONDS recreates it anyway."""
     log = tmp_path / "logs" / "svc.log"  # target
     code = "import time\nprint('hello', flush=True)\ntime.sleep(4)"  # quiet for 4 s
@@ -96,7 +103,7 @@ def test_periodic_check_recreates_the_folder_while_the_service_is_quiet(tmp_path
     proc.wait(30)  # let it finish
 
 
-def test_big_log_is_rotated(tmp_path):
+def test_big_log_is_rotated(tmp_path):  # collected and run by pytest
     """Over LOG_MAX_MB the file moves to <name>.log.1 and a new file starts."""
     log = tmp_path / "logs" / "svc.log"  # target
     code = "for i in range(1000): print('x' * 50, i)"  # about 55 kB of output
@@ -106,6 +113,7 @@ def test_big_log_is_rotated(tmp_path):
     assert "LOG_MAX_MB reached" in _text(log)  # the new file says where the earlier lines went
 
 
+# collected and run by pytest
 @pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
 def test_stop_signal_to_the_runner_alone_stops_the_service(tmp_path):
     """SIGTERM only to the runner (not its process group): the service is stopped too, the runner exits."""
@@ -119,7 +127,7 @@ def test_stop_signal_to_the_runner_alone_stops_the_service(tmp_path):
     assert _wait_for(lambda: not _alive(child), 5)  # the service is gone as well
 
 
-def _alive(pid: int) -> bool:
+def _alive(pid: int) -> bool:  # used here by test_stop_signal_to_the_runner_alone_stops_the_service
     """True while a process with this pid exists (and is not a zombie we cannot reap)."""
     try:  # signal 0 only checks
         os.kill(pid, 0)  # raises when gone

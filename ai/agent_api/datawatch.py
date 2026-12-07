@@ -38,12 +38,15 @@ import threading  # background check
 
 from core.bootstrap import heal, missing, repairing  # what is gone / put it back / a repair is running
 
+# used here by check, start
 log = logging.getLogger("datawatch")  # logger "datawatch"
+# used here by _loop, start, stop
 _STOP = threading.Event()  # set by stop()
+# used here by start, stop
 _THREAD: threading.Thread | None = None  # the background checker, while it runs
 
 
-def needs_repair() -> bool:
+def needs_repair() -> bool:  # used by agent_api/main.py (request_context)
     """True when something in ai/data/ is missing (only file-exists checks), or a repair is running right now - the
     request then waits in check() until it is done instead of reading a half-rebuilt index."""
     try:  # a permission problem must not break every request
@@ -52,7 +55,7 @@ def needs_repair() -> bool:
         return True  # let check() sort it out
 
 
-def check(deep: bool = False) -> dict | None:
+def check(deep: bool = False) -> dict | None:  # used by agent_api/main.py (request_context); used here by _loop
     """Repair ai/data/ if needed. Never raises. deep=True (background thread) also checks the index itself:
     an emptied or dropped vector collection (MongoDB included) and documents changed in data/corpus."""
     try:  # heal() logs its own failures; anything else must not stop the caller
@@ -67,13 +70,13 @@ def check(deep: bool = False) -> dict | None:
     return fixed  # for tests
 
 
-def _loop(seconds: float) -> None:
+def _loop(seconds: float) -> None:  # used here by start
     """Background thread: check() every `seconds` until stop()."""
     while not _STOP.wait(seconds):  # wait returns True (ends the loop) once stop() is called
         check(deep=True)  # repair if needed, index included
 
 
-def start(seconds: float) -> None:
+def start(seconds: float) -> None:  # used by agent_api/main.py (lifespan); tested in test_agent_api.py
     """Start the background check (once per process). seconds <= 0 turns it off."""
     global _THREAD  # module-level thread handle
     if seconds <= 0 or (_THREAD is not None and _THREAD.is_alive()):  # off, or already running
@@ -84,7 +87,7 @@ def start(seconds: float) -> None:
     log.info("checking ai/data every %g s (FOLDER_CHECK_SECONDS)", seconds)  # visible in logs/agent.log
 
 
-def stop() -> None:
+def stop() -> None:  # used by agent_api/main.py (lifespan); tested in test_agent_api.py
     """Stop the background check (service shutdown)."""
     global _THREAD  # module-level thread handle
     _STOP.set()  # end the loop

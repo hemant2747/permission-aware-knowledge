@@ -11,11 +11,12 @@
  * Note    : with AUTH_MODE=entra the token would come from MSAL (Microsoft sign-in) instead; the rest of the
  *           frontend would not change.
  */
+// used here by clearToken, getToken, setToken
 const KEY = "k1.token"; // sessionStorage key
 let memoryToken: string | null = null; // fallback when sessionStorage throws
 
 /** The stored token, or null when signed out. */
-export function getToken(): string | null {
+export function getToken(): string | null {  // used by lib/api.ts, lib/session.tsx, lib/stream.ts
   if (typeof window === "undefined") return null; // server render: no token
   try {
     return window.sessionStorage.getItem(KEY) ?? memoryToken; // stored token
@@ -25,7 +26,7 @@ export function getToken(): string | null {
 }
 
 /** Store the token after sign-in. */
-export function setToken(token: string): void {
+export function setToken(token: string): void {  // used by lib/session.tsx
   memoryToken = token; // always keep a copy in memory
   try {
     window.sessionStorage.setItem(KEY, token); // survive reloads
@@ -35,7 +36,7 @@ export function setToken(token: string): void {
 }
 
 /** Forget the token (sign-out or 401) and tell the session. */
-export function clearToken(): void {
+export function clearToken(): void {  // used by lib/api.ts, lib/session.tsx, lib/stream.ts
   memoryToken = null; // forget the copy
   try {
     window.sessionStorage.removeItem(KEY); // forget the stored token

@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useSession } from "@/lib/session"; // who is signed in
 
+// used by app/admin/page.tsx, app/documents/[id]/page.tsx, app/documents/page.tsx, app/page.tsx, app/system/page.tsx
 export default function Protected({ children }: { children: React.ReactNode }) {
   const { user, loading } = useSession(); // session state
   const router = useRouter(); // navigation

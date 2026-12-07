@@ -76,21 +76,28 @@ from .config import ROOT, get_settings  # ai/ folder, DATA_DIR, VECTOR_* setting
 from .embeddings import fingerprint  # identifies the embedding model
 from .vectorstore import EmbeddingMismatch, cached_stores, get_store, reset_stores  # store factory and cache
 
+# used here by _problems, ensure_data, ensure_ready, heal
 log = logging.getLogger(__name__)  # logger "core.bootstrap"
+# used here by _seed_files, ensure_data; tested in test_platform.py
 SEED = ROOT / "seed"  # committed source of ai/data/
+# used by scripts/ingest_knowledge.py; used here by _graph_file, ingest, missing, needs_ingest
 KNOWLEDGE = "kb"  # the K1 collection: every chunk of every document, with ACL metadata
+# used here by ensure_data
 _LOCK = threading.Lock()  # the API start-up and a script must not seed the same folder at once
+# used here by heal, repairing
 _HEAL_LOCK = threading.Lock()  # one repair at a time (several requests and the background check may notice at once)
+# used here by heal
 RETRY_SECONDS = 30.0  # after a failed repair, wait this long before trying again (not on every request)
+# used here by heal; tested in test_platform.py
 _retry_at = 0.0  # time.monotonic() before which heal() does not try again
 
 
-def _sha(path: Path) -> str:
+def _sha(path: Path) -> str:  # used here by ensure_data
     """SHA-256 of a file's bytes."""
     return hashlib.sha256(path.read_bytes()).hexdigest()  # content fingerprint
 
 
-def _read_json(path: Path) -> dict:
+def _read_json(path: Path) -> dict:  # used here by ensure_data, ingest, needs_ingest
     """A small JSON state file, or {} when missing or unreadable."""
     try:  # folder may be gone
         return json.loads(path.read_text(encoding="utf-8"))  # parsed state
@@ -98,7 +105,7 @@ def _read_json(path: Path) -> dict:
         return {}  # start fresh
 
 
-def _write_json(path: Path, data: dict) -> None:
+def _write_json(path: Path, data: dict) -> None:  # used here by ensure_data, ingest
     """Write a state file atomically (temp file + replace)."""
     path.parent.mkdir(parents=True, exist_ok=True)  # the folder may have been deleted
     tmp = path.with_suffix(path.suffix + ".tmp")  # temp file next to it
@@ -106,6 +113,8 @@ def _write_json(path: Path, data: dict) -> None:
     os.replace(tmp, path)  # atomic on Windows and Linux
 
 
+# used by scripts/chunking_experiment.py (_sweep); scripts/ingest_knowledge.py; used here by ensure_ready; tested in conftest.py,
+#   test_platform.py
 def ensure_data() -> list[str]:
     """Create DATA_DIR (and VECTOR_DIR, audit/) and copy seed files that are missing or outdated. Returns notes."""
     s = get_settings()  # current configuration
@@ -140,12 +149,12 @@ def ensure_data() -> list[str]:
     return notes  # for scripts and tests
 
 
-def _knowledge_files() -> list[Path]:
+def _knowledge_files() -> list[Path]:  # used here by _knowledge_hash
     """The corpus documents the "kb" collection is built from, in name order."""
     return sorted(p for p in Path(get_settings().corpus_dir).rglob("*.md") if p.name.lower() != "readme.md")
 
 
-def _knowledge_hash() -> str:
+def _knowledge_hash() -> str:  # used here by ingest, needs_ingest
     """One hash over the names and contents of all corpus files (changes when any file changes)."""
     h = hashlib.sha256()  # running hash
     for p in _knowledge_files():  # in name order
@@ -153,7 +162,7 @@ def _knowledge_hash() -> str:
     return h.hexdigest()  # combined fingerprint
 
 
-def _ingest_key() -> str:
+def _ingest_key() -> str:  # used here by ingest, needs_ingest
     """Which build the state refers to: backend + location + embeddings + chunking + graph setting."""
     s = get_settings()  # current configuration
     where = str(Path(s.vector_dir).resolve()) if s.vector_backend == "json" else f"{s.mongo_uri}/{s.mongo_db}"  # store location
@@ -161,15 +170,16 @@ def _ingest_key() -> str:
     return f"{s.vector_backend}|{where}|{fingerprint()}|{chunking}|graph={s.graphrag}"  # one entry per index variant
 
 
-def _graph_file() -> Path:
+def _graph_file() -> Path:  # used by agent_api/main.py (ready); used here by missing, needs_ingest
     """data/graph/kb.json (written by core/graphrag.py)."""
     return Path(get_settings().data_dir) / "graph" / f"{KNOWLEDGE}.json"  # next to the vectors
 
 
+# used here by needs_ingest
 FULL_REBUILD = "index settings changed (or no record of the last build)"  # reason that needs ingest(force=True)
 
 
-def needs_ingest() -> str | None:
+def needs_ingest() -> str | None:  # used here by _problems, ensure_ready; tested in test_platform.py
     """Why the "kb" collection must be (re)built, or None when it is up to date."""
     store = get_store(KNOWLEDGE)  # JSON file or MongoDB collection
     if store.count() == 0:  # never built, or its folder was deleted
@@ -187,6 +197,7 @@ def needs_ingest() -> str | None:
     return None  # nothing to do
 
 
+# used by agent_api/routes.py (admin_ingest); scripts/ingest_knowledge.py; used here by ensure_ready; tested in conftest.py
 def ingest(force: bool = False) -> dict:
     """Index data/corpus/*.md (incremental unless force) and rebuild the graph. Never mixes embedding spaces."""
     from .graphrag import build_graph  # imported here: graphrag imports the LLM factory (heavier)
@@ -217,6 +228,8 @@ def ingest(force: bool = False) -> dict:
             "version": store.version}  # summary
 
 
+# used by agent_api/main.py (lifespan); k1/evaluate.py (evaluate); scripts/demo.py (main); scripts/ingest_knowledge.py; used here
+#   by heal; tested in test_agent_api.py, test_platform.py
 def ensure_ready() -> dict:
     """Seed ai/data/ and bring the index up to date if needed - what every entry point calls first.
 
@@ -232,6 +245,7 @@ def ensure_ready() -> dict:
 
 
 # --------------------------------------------------------------------------- while the service runs
+# used here by _seed_files
 @lru_cache(maxsize=8)  # listing the seed folder on every request would cost more than all the other checks together
 def _seed_list(seed: str, stamp: tuple) -> tuple[str, ...]:
     """Seed files below `seed`; `stamp` (folder modification times) changes when files are added or removed."""
@@ -239,13 +253,13 @@ def _seed_list(seed: str, stamp: tuple) -> tuple[str, ...]:
     return tuple(sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()))  # "knowledge/x.md"
 
 
-def _seed_files() -> list[str]:
+def _seed_files() -> list[str]:  # used here by missing; tested in test_platform.py
     """Relative paths of the seed files that belong in DATA_DIR (README.md, users.json, corpus/*.md, ...)."""
     stamp = tuple(d.stat().st_mtime_ns for d in (SEED, SEED / "corpus") if d.is_dir())  # two stat calls
     return list(_seed_list(str(SEED), stamp))  # cached until the seed folders change
 
 
-def _stale_stores() -> list[str]:
+def _stale_stores() -> list[str]:  # used here by heal
     """Cached JSON collections whose file was deleted: their records only exist in this process's memory now."""
     out = []  # collection names
     for name, store in cached_stores().items():  # stores built so far in this process
@@ -255,7 +269,7 @@ def _stale_stores() -> list[str]:
     return out  # [] in the normal case
 
 
-def _where() -> str:
+def _where() -> str:  # used here by heal
     """DATA_DIR for log lines: "ai/data" when it is inside the repository, else the full path."""
     data = Path(get_settings().data_dir)  # configured folder
     try:  # relative to the repository root
@@ -264,6 +278,7 @@ def _where() -> str:
         return str(data)  # full path
 
 
+# used by agent_api/datawatch.py (needs_repair); used here by _problems; tested in test_agent_api.py, test_platform.py
 def missing() -> list[str]:
     """What should be in DATA_DIR but is not; [] when it is complete. Only file-exists checks - cheap enough to run
     before every request of the agent service."""
@@ -284,7 +299,7 @@ def missing() -> list[str]:
     return gone  # [] = complete
 
 
-def _problems(deep: bool) -> list[str]:
+def _problems(deep: bool) -> list[str]:  # used here by heal
     """missing(), plus - when deep - why the index itself is not current (needs_ingest): a MongoDB collection that
     was dropped or emptied, vectors built by other embeddings, documents added / edited / removed in data/corpus.
     The deep part reads the store and hashes the corpus, so it runs on the background check only, not per request."""
@@ -299,12 +314,12 @@ def _problems(deep: bool) -> list[str]:
     return [f"index ({reason})"] if reason else []  # e.g. "index (collection is empty)"
 
 
-def repairing() -> bool:
+def repairing() -> bool:  # used by agent_api/datawatch.py (needs_repair); tested in test_platform.py
     """True while heal() is recreating something (requests then wait for it: see agent_api/datawatch.py)."""
     return _HEAL_LOCK.locked()  # held for the whole repair
 
 
-def heal(deep: bool = False) -> dict | None:
+def heal(deep: bool = False) -> dict | None:  # used by agent_api/datawatch.py (check); tested in test_platform.py
     """Recreate whatever is missing (see _problems). None when nothing was missing (or a failed repair waits for its
     retry time). Safe to call from several threads: one repairs, the others find nothing missing afterwards.
 

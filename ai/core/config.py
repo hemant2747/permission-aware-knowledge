@@ -39,11 +39,13 @@ from typing import Literal  # restricts a setting to a fixed set of allowed stri
 from pydantic import field_validator, model_validator  # hooks that clean or check values after loading
 from pydantic_settings import BaseSettings, SettingsConfigDict  # loads fields from env vars and .env
 
+# used by core/bootstrap.py (_where); used here by Settings, Settings._anchor_relative_paths and at module level
 ROOT = Path(__file__).resolve().parent.parent  # the ai/ service folder (core/config.py -> core -> ai)
+# used here by Settings
 REPO_ROOT = ROOT.parent  # the repository root, where the shared .env lives
 
 
-class Settings(BaseSettings):
+class Settings(BaseSettings):  # used here by get_settings; tested in test_platform.py
     """All settings. Each field name maps to an UPPER_CASE environment variable (llm_provider -> LLM_PROVIDER)."""
 
     # shared repo .env first, then an optional ai/.env that overrides it; unknown variables are ignored
@@ -131,12 +133,14 @@ class Settings(BaseSettings):
     otel_endpoint: str = ""  # OTLP gRPC endpoint for traces, e.g. http://localhost:4317; empty = off
     service_name: str = "k1-knowledge"  # service name shown in traces
 
+    # run by pydantic every time Settings is built
     @field_validator("data_dir", "vector_dir")  # run for these two fields after they are read
     @classmethod
     def _anchor_relative_paths(cls, v: Path) -> Path:
         """DATA_DIR=data works from any working directory: relative paths are relative to the ai/ folder."""
         return v if v.is_absolute() else ROOT / v  # absolute paths are kept; relative ones are anchored at ROOT
 
+    # run by pydantic every time Settings is built
     @model_validator(mode="after")  # run once all fields are loaded, so fields can be checked together
     def _check_provider_settings(self) -> "Settings":
         """Fail fast when a provider is selected without the settings it needs."""
@@ -154,16 +158,19 @@ class Settings(BaseSettings):
         return self  # validators must return the (possibly modified) object
 
     # ------------------------------------------------------------------ helpers
+    # used by core/vectorstore/__init__.py (get_store)
     @property
     def filter_fields(self) -> list[str]:
         """MONGO_FILTER_FIELDS as a list: 'tenant,allowed_groups' -> ['tenant', 'allowed_groups']."""
         return [f.strip() for f in self.mongo_filter_fields.split(",") if f.strip()]  # trimmed, empty entries dropped
 
+    # used by core/embeddings.py (get_embeddings)
     @property
     def embedding_key(self) -> str:
         """The key used for embedding APIs: EMBEDDING_API_KEY if set, otherwise LLM_API_KEY."""
         return self.embedding_api_key or self.llm_api_key  # fallback to the chat key
 
+    # used by core/bootstrap.py (_knowledge_files, ingest); scripts/chunking_experiment.py (_sweep)
     @property
     def corpus_dir(self) -> Path:
         """data/corpus: the Markdown documents (with ACL front matter) that are indexed."""
@@ -175,6 +182,8 @@ class Settings(BaseSettings):
         # all three offline
         return self.llm_provider == "fake" and self.embedding_provider == "hash" and self.vector_backend == "json"
 
+    # used by agent_api/main.py (create_app, ready); agent_api/routes.py (admin_stats); backend/app/main.py (lifespan, ready);
+    #   k1/evaluate.py (evaluate); scripts/demo.py (main); scripts/doctor.py (main); tested in test_platform.py
     def describe(self) -> dict:
         """Safe summary for /ready and scripts/doctor.py. Never includes secrets (only whether a key is set)."""
         # model name to display
@@ -192,6 +201,15 @@ class Settings(BaseSettings):
                 "service_token_set": bool(self.agent_service_token)}  # whether the backend secret is configured
 
 
+# used by agent_api/__main__.py (main); agent_api/main.py (create_app, lifespan); agent_api/routes.py (_cache_lookup, _cache_put,
+#   admin_eval_status); agent_api/security.py (require_service_token); core/audit.py (AuditLog.__init__); core/bootstrap.py
+#   (_graph_file, _ingest_key, _knowledge_files); core/cache.py (SemanticCache.get, SemanticCache.put); core/checkpoint.py
+#   (_build); core/embeddings.py (fingerprint, get_embeddings); core/graphrag.py (KnowledgeGraph._path, KnowledgeGraph.save,
+#   _extraction_key); core/guardrails.py (_hf_classifier, rule_scan, scan_injection); core/ingest.py (ingest); core/llm.py
+#   (get_chat_model, model_for); core/retrieval.py (Retriever.__init__); core/telemetry.py (setup_tracing); k1/acl.py
+#   (revoked_docs, users); k1/agents.py (_nli_model, _support, acl_recheck); k1/evaluate.py (evaluate); k1/graph.py (get_graph);
+#   scripts/chunking_experiment.py (_sweep); scripts/demo.py (main); scripts/doctor.py (main); tested in test_k1.py,
+#   test_platform.py
 @lru_cache(maxsize=1)  # build Settings once; later calls return the same object (cleared by core.reset_all())
 def get_settings() -> Settings:
     """The one way the rest of the code reads configuration."""

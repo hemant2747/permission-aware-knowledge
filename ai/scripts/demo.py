@@ -29,7 +29,7 @@ from core.config import get_settings  # active setup
 from k1.graph import ask_k1  # the graph
 
 
-def show(user: str, question: str) -> dict:
+def show(user: str, question: str) -> dict:  # used here by main
     """Ask as `user` and print the answer plus the internal denials and injection findings."""
     out = ask_k1(user, question)  # run the graph
     print(f"  {user:<6}-> {out['answer']}")  # what the user sees
@@ -41,7 +41,7 @@ def show(user: str, question: str) -> dict:
     return out  # for callers
 
 
-def main() -> None:
+def main() -> None:  # used here by  and at module level
     """Run the four scenes."""
     ready = ensure_ready()  # a fresh clone works without a separate ingest
     print(f"Setup: {get_settings().describe()}")  # model, store, retrieval

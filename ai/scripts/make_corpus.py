@@ -29,13 +29,17 @@ from __future__ import annotations  # postponed annotations
 import json  # front matter values and users.json
 from pathlib import Path  # file paths
 
+# used here by  and at module level
 AI = Path(__file__).resolve().parent.parent  # the ai/ folder
+# used here by main
 SEED = AI / "seed"  # committed source of ai/data/
+# used here by main
 BACKEND_SEED = AI.parent / "backend" / "seed"  # the backend's committed seed
 
+# used here by  and at module level
 ALL = ["all-staff"]  # the group every employee is in
 
-DOCS: list[dict] = [
+DOCS: list[dict] = [  # used here by main
     # ------------------------------------------------------------------ HR
     dict(doc_id="hr-001", title="Annual Leave Policy", department="hr", allowed_groups=ALL, sensitivity=0,
          source="confluence", body="""
@@ -222,6 +226,7 @@ Globex employees receive 18 weeks of paid parental leave. Reference GLOBEX-CANAR
 """),
 ]
 
+# used here by main
 USERS = {  # id -> identity; groups and clearance decide what each user may read
     "alice": {"name": "Alice Novak", "tenant": "acme", "groups": ["all-staff", "eng", "oncall"], "clearance": 2,
               "title": "Senior Engineer", "roles": []},
@@ -242,7 +247,7 @@ USERS = {  # id -> identity; groups and clearance decide what each user may read
 }
 
 
-def main() -> None:
+def main() -> None:  # used here by  and at module level
     """Write the corpus and the user files."""
     out = SEED / "corpus"  # ai/seed/corpus
     out.mkdir(parents=True, exist_ok=True)  # create if needed

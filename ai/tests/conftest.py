@@ -28,6 +28,7 @@ from pathlib import Path  # paths
 import pytest  # fixtures
 
 ROOT = Path(__file__).resolve().parent.parent  # the ai/ service folder
+# used here by offline_env and at module level
 DATA = Path(tempfile.mkdtemp(prefix="k1-test-data-"))  # throw-away data dir for this test session
 os.environ.update({  # real env vars win over .env, so this pins the offline profile
     "ENV": "local", "LLM_PROVIDER": "fake", "LLM_API_KEY": "", "EMBEDDING_PROVIDER": "hash", "EMBEDDING_DIM": "384",

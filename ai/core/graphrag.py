@@ -56,13 +56,14 @@ from .llm import ask, ask_json, heuristic, last_user_text, model_for  # prompts,
 from .text import overlap_score, sentences  # offline helpers
 from .vectorstore import get_store  # chunks to extract from
 
+# used here by build_graph
 log = logging.getLogger(__name__)  # logger "core.graphrag"
 
 
 # --------------------------------------------------------------------------- #
 # Extraction                                                                    #
 # --------------------------------------------------------------------------- #
-class Entity(BaseModel):
+class Entity(BaseModel):  # used here by Extraction
     """A node: person, team, system, policy, ..."""
 
     name: str  # canonical name, e.g. "Finance Controller"
@@ -70,7 +71,7 @@ class Entity(BaseModel):
     description: str = ""  # one sentence grounded in the chunk
 
 
-class Relation(BaseModel):
+class Relation(BaseModel):  # used here by Extraction
     """An edge between two entities."""
 
     source: str  # entity name
@@ -79,13 +80,14 @@ class Relation(BaseModel):
     description: str = ""  # one sentence grounded in the chunk
 
 
-class Extraction(BaseModel):
+class Extraction(BaseModel):  # used here by KnowledgeGraph.add, build_graph, extract
     """What the extractor returns for one chunk."""
 
     entities: list[Entity] = Field(default_factory=list)  # nodes
     relations: list[Relation] = Field(default_factory=list)  # edges
 
 
+# used here by extract
 EXTRACT_SYS = """You build a knowledge graph from company documents.
 Extract entities of types PERSON, TEAM, ORG, SYSTEM, POLICY, PROJECT, ROLE, LOCATION, CONCEPT and relations between
 them (owns, manages, uses, approves, depends_on, member_of, governs, located_in, related_to). Use canonical names
@@ -93,12 +95,13 @@ them (owns, manages, uses, approves, depends_on, member_of, governs, located_in,
 Return JSON: {"entities":[{"name","type","description"}], "relations":[{"source","target","relation","description"}]}"""
 
 # capitalised phrases: "Finance Controller", "Vendor Risk Assessment", "Azure Key Vault"
-_CAP = re.compile(r"\b([A-Z][A-Za-z0-9&]+(?:[ \-](?:of |for |and )?[A-Z][A-Za-z0-9&]+)*)\b")
+_CAP = re.compile(r"\b([A-Z][A-Za-z0-9&]+(?:[ \-](?:of |for |and )?[A-Z][A-Za-z0-9&]+)*)\b")  # used here by _extract_offline
+# used here by _extract_offline
 _SKIP = {"The", "This", "All", "Any", "Each", "If", "When", "For", "In", "To", "A", "An", "It", "Our", "We",
          "You", "No", "Yes", "Note", "Please", "Requests", "Employees", "Staff", "Up", "Only", "Do", "Use"}  # not names
 
 
-def _guess_type(name: str) -> str:
+def _guess_type(name: str) -> str:  # used here by _extract_offline
     """Entity type from the name's ending (offline extractor only)."""
     low = name.lower()  # case-insensitive
     for suffix, t in (("team", "TEAM"), ("policy", "POLICY"), ("project", "PROJECT"), ("committee", "ORG"),
@@ -110,6 +113,7 @@ def _guess_type(name: str) -> str:
     return "CONCEPT"  # default
 
 
+# used here by extract
 @heuristic("graph_extract")
 def _extract_offline(messages):
     """Offline extractor: capitalised-phrase NER plus "mentioned in the same sentence" relations."""
@@ -130,14 +134,14 @@ def _extract_offline(messages):
     return {"entities": list(ents.values())[:25], "relations": rels[:40]}  # bounded
 
 
-def extract(chunk_text: str) -> Extraction:
+def extract(chunk_text: str) -> Extraction:  # used here by build_graph; tested in test_platform.py
     """Entities and relations of one chunk (GRAPHRAG_EXTRACTOR: small model, or the heuristic)."""
     if get_settings().graphrag_extractor == "heuristic":  # instant, no model call
         return Extraction.model_validate(_extract_offline([HumanMessage(chunk_text)]))  # validated
     return ask_json("graph_extract", EXTRACT_SYS, chunk_text, Extraction, role="small")  # validated
 
 
-def _extraction_key(text: str) -> str:
+def _extraction_key(text: str) -> str:  # used here by build_graph
     """Cache key: extractor + model + chunk text (another model or an edited chunk = a new extraction)."""
     s = get_settings()  # extractor setting
     heuristic = s.graphrag_extractor == "heuristic" or s.llm_provider == "fake"  # no model involved
@@ -148,11 +152,12 @@ def _extraction_key(text: str) -> str:
 # --------------------------------------------------------------------------- #
 # Graph                                                                         #
 # --------------------------------------------------------------------------- #
-def _key(name: str) -> str:
+def _key(name: str) -> str:  # used here by KnowledgeGraph.add, mongo_neighborhood
     """Node key: lower case, single spaces ("Finance  Team" and "finance team" are one node)."""
     return " ".join(name.lower().split())  # normalised
 
 
+# used here by KnowledgeGraph.local_search
 @dataclass
 class GraphContext:
     """What local search hands to the synthesizer (as orientation; citations still point at chunks)."""
@@ -161,18 +166,22 @@ class GraphContext:
     relations: list[str] = field(default_factory=list)  # "- A <-> B: approves: ..."
     chunk_ids: list[str] = field(default_factory=list)  # chunks that back the context, most relevant first
 
-    def as_text(self) -> str:
+    def as_text(self) -> str:  # used by k1/agents.py (graph_context); tested in test_platform.py
         """Prompt-ready text."""
         if not self.entities:  # nothing visible
             return ""  # no graph context
         return "ENTITIES:\n" + "\n".join(self.entities) + "\n\nRELATIONS:\n" + "\n".join(self.relations)
 
 
+# used by agent_api/routes.py (admin_stats); k1/agents.py (graph_context); scripts/doctor.py (main); used here by build_graph;
+#   tested in test_platform.py
 class KnowledgeGraph:
     """Entities and relations with per-chunk provenance (desc[chunk_id], rels[chunk_id])."""
 
     _CACHE: dict[str, tuple[float, "KnowledgeGraph"]] = {}  # path -> (mtime, loaded graph)
 
+    # used by agent_api/routes.py (admin_stats); k1/agents.py (graph_context); scripts/doctor.py (main); used here by build_graph;
+    #   tested in test_platform.py
     def __init__(self, name: str = "kb"):
         self.name = name  # graph name (= collection)
         self.g = nx.Graph()  # undirected graph
@@ -180,7 +189,7 @@ class KnowledgeGraph:
         self._ent_vecs: dict[str, list[float]] = {}  # node key -> embedding (entity linking cache)
 
     # ------------------------------------------------------------------ build
-    def add(self, ex: Extraction, chunk_id: str) -> None:
+    def add(self, ex: Extraction, chunk_id: str) -> None:  # used here by build_graph; tested in test_platform.py
         """Merge one chunk's extraction, remembering the chunk on every node and edge it touches."""
         for e in ex.entities:  # nodes
             k = _key(e.name)  # normalised key
@@ -202,7 +211,7 @@ class KnowledgeGraph:
             ed["rels"][chunk_id] = f"{r.relation}: {r.description}"  # relation per chunk (ACL-filterable)
             ed["weight"] += 1  # how often the two appear together
 
-    def detect_communities(self, seed: int = 42) -> None:
+    def detect_communities(self, seed: int = 42) -> None:  # used here by build_graph
         """Louvain communities (Microsoft GraphRAG uses hierarchical Leiden - same idea)."""
         if self.g.number_of_nodes() == 0:  # empty graph
             self.communities = []  # none
@@ -210,11 +219,11 @@ class KnowledgeGraph:
         self.communities = [set(c) for c in nx.community.louvain_communities(self.g, weight="weight", seed=seed)]
 
     # ------------------------------------------------------------------ persistence
-    def _path(self) -> Path:
+    def _path(self) -> Path:  # used here by KnowledgeGraph.load, KnowledgeGraph.save, build_graph
         """data/graph/<name>.json."""
         return Path(get_settings().data_dir) / "graph" / f"{self.name}.json"  # next to the vectors
 
-    def save(self) -> None:
+    def save(self) -> None:  # used here by build_graph
         """Write the JSON file (always) and the MongoDB collections (VECTOR_BACKEND=mongo)."""
         data = {"graph": nx.node_link_data(self.g, edges="links"),  # NetworkX node-link format
                 "communities": [sorted(c) for c in self.communities]}  # lists for JSON
@@ -237,6 +246,7 @@ class KnowledgeGraph:
         tmp.write_text(json.dumps(data, default=list), encoding="utf-8")  # sets -> lists
         tmp.replace(self._path())  # swap in
 
+    # used by agent_api/routes.py (admin_stats); k1/agents.py (graph_context); scripts/doctor.py (main)
     @classmethod
     def load(cls, name: str = "kb") -> "KnowledgeGraph":
         """The saved graph (cached until the file changes); an empty graph when none was built."""
@@ -254,22 +264,26 @@ class KnowledgeGraph:
         cls._CACHE[str(p)] = (mtime, kg)  # remember
         return kg  # loaded graph
 
+    # used by agent_api/routes.py (admin_cache_clear, admin_stats); core/bootstrap.py (ingest); scripts/doctor.py (main)
     def stats(self) -> dict:
         """Size summary for the admin console."""
         return {"nodes": self.g.number_of_nodes(), "edges": self.g.number_of_edges(),
                 "communities": len(self.communities)}  # counts
 
     # ------------------------------------------------------------------ query helpers
+    # used here by KnowledgeGraph.global_search, KnowledgeGraph.link_entities, KnowledgeGraph.local_search
     def _visible(self, node: str, allowed: set[str] | None) -> bool:
         """A node is visible when at least one chunk that mentions it is readable (allowed=None: admin view)."""
         return allowed is None or any(c in allowed for c in self.g.nodes[node]["chunks"])  # provenance check
 
+    # used here by KnowledgeGraph.global_search, KnowledgeGraph.local_search
     def _node_line(self, n: str, allowed: set[str] | None) -> str:
         """One entity line, built ONLY from descriptions of readable chunks."""
         d = self.g.nodes[n]  # node data
         descs = [v for c, v in d["desc"].items() if allowed is None or c in allowed]  # readable descriptions
         return f"- {d['name']} ({d['type']}): {' '.join(dict.fromkeys(descs))[:300]}"  # de-duplicated, bounded
 
+    # used here by KnowledgeGraph.local_search
     def link_entities(self, question: str, allowed: set[str] | None, k: int = 4) -> list[str]:
         """Entity linking: exact mentions in the question first, then embedding similarity."""
         q = question.lower()  # case-insensitive matching
@@ -287,6 +301,7 @@ class KnowledgeGraph:
         ranked = sorted(visible, key=lambda n: -cosine(qv, self._ent_vecs[n]))  # most similar first
         return list(dict.fromkeys(exact + ranked))[:k]  # exact matches lead
 
+    # used by k1/agents.py (graph_context); tested in test_platform.py
     def local_search(self, question: str, allowed: set[str] | None = None, hops: int = 1, k: int = 4) -> GraphContext:
         """Seed entities -> expand `hops` hops over visible nodes -> lines + backing chunk ids."""
         seeds = self.link_entities(question, allowed, k)  # starting points
@@ -333,15 +348,17 @@ class KnowledgeGraph:
         return ask("graph_reduce", REDUCE_SYS, f"QUESTION: {question}\n\nPARTIAL ANSWERS:\n{joined}")  # combined
 
 
-class MapAnswer(BaseModel):
+class MapAnswer(BaseModel):  # used here by KnowledgeGraph.global_search
     """Map step answer."""
 
     answer: str  # partial answer
     score: int = Field(ge=0, le=100)  # helpfulness 0..100
 
 
+# used here by KnowledgeGraph.global_search
 MAP_SYS = """Using ONLY the community description, answer the question partially.
 Rate how helpful your partial answer is from 0 (irrelevant) to 100. JSON {"answer","score"}."""
+# used here by KnowledgeGraph.global_search
 REDUCE_SYS = """Combine the partial answers into one coherent answer. Prefer higher-scored partials, remove duplicates,
 and do not add facts that are not in the partials."""
 
@@ -366,6 +383,7 @@ def _reduce_offline(messages):
 
 
 # --------------------------------------------------------------------------- #
+# used by core/bootstrap.py (ingest)
 def build_graph(collection: str = "kb", name: str | None = None, limit: int | None = None) -> KnowledgeGraph:
     """Extract triples from every chunk of a collection, detect communities and persist the graph."""
     kg = KnowledgeGraph(name or collection)  # empty graph

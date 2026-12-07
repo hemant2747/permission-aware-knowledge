@@ -39,26 +39,29 @@ from pydantic import BaseModel, Field  # request bodies
 from . import agent_client  # calls to the agent service
 from .auth import Principal, get_principal, rate_limit, require_admin  # who is calling, and what they may do
 
+# used by backend/app/main.py (create_app); used here by admin_cache_clear, admin_eval_start, admin_eval_status and at module
+#   level
 router = APIRouter(prefix="/k1", tags=["K1 knowledge assistant"])  # all routes below start with /k1
 
 
-class AskRequest(BaseModel):
+class AskRequest(BaseModel):  # used here by ask, ask_stream
     """Body of POST /k1/ask. There is deliberately no user / tenant / groups field."""
 
     query: str = Field(min_length=2, max_length=2000)  # bounded question
 
 
-class IngestRequest(BaseModel):
+class IngestRequest(BaseModel):  # used here by admin_ingest
     """Body of POST /k1/admin/ingest."""
 
     force: bool = False  # rebuild everything (after changing the embedding model)
 
 
-def _rid(request: Request) -> str:
+def _rid(request: Request) -> str:  # used here by admin_cache_clear, admin_eval_start, admin_eval_status, admin_ingest
     """The request id set by the middleware in app/main.py."""
     return request.state.rid  # same id in backend and agent logs
 
 
+# route POST /k1/ask, tested in backend/tests/test_api.py, e2e/recreate.py, e2e/smoke.py
 @router.post("/ask")
 async def ask(req: AskRequest, request: Request, p: Principal = Depends(rate_limit)) -> dict:
     """Answer a question with the documents the caller may read."""
@@ -66,6 +69,7 @@ async def ask(req: AskRequest, request: Request, p: Principal = Depends(rate_lim
     return await agent_client.call("POST", "/v1/ask", _rid(request), json=body)  # forward
 
 
+# route POST /k1/ask/stream, called by lib/stream.ts, tested in backend/tests/test_api.py, e2e/smoke.py
 @router.post("/ask/stream")
 async def ask_stream(req: AskRequest, request: Request, p: Principal = Depends(rate_limit)) -> StreamingResponse:
     """The same as /k1/ask, streamed as Server-Sent Events (one "step" per graph node, then "answer")."""
@@ -75,12 +79,15 @@ async def ask_stream(req: AskRequest, request: Request, p: Principal = Depends(r
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})  # no proxy buffering
 
 
+# route GET /k1/documents, called by components/AskDesk.tsx, components/DocumentRegister.tsx, lib/api.ts, tested in
+#   backend/tests/test_api.py, e2e/smoke.py
 @router.get("/documents")
 async def documents(request: Request, p: Principal = Depends(get_principal)) -> dict:
     """The documents the caller may read (computed by the agent with the same filter the search uses)."""
     return await agent_client.call("POST", "/v1/documents", _rid(request), json={"user": p.identity()})  # forward
 
 
+# route GET /k1/documents/{doc_id}, called by components/DocumentReader.tsx, tested in backend/tests/test_api.py, e2e/smoke.py
 @router.get("/documents/{doc_id}")
 async def document(doc_id: str, request: Request, p: Principal = Depends(get_principal)) -> dict:
     """One document's chunks (for a citation click). 404 when it does not exist or the caller may not read it."""
@@ -88,6 +95,7 @@ async def document(doc_id: str, request: Request, p: Principal = Depends(get_pri
     return await agent_client.call("POST", f"/v1/documents/{doc_id}", _rid(request), json={"user": p.identity()})
 
 
+# route POST /k1/admin/ingest, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.post("/admin/ingest")
 async def admin_ingest(request: Request, body: IngestRequest | None = None, p: Principal = Depends(require_admin)) -> dict:
     """Re-index the corpus (incremental unless force)."""
@@ -95,36 +103,42 @@ async def admin_ingest(request: Request, body: IngestRequest | None = None, p: P
     return await agent_client.call("POST", "/v1/admin/ingest", _rid(request), json=payload)  # forward
 
 
+# route GET /k1/admin/audit/verify, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py, e2e/smoke.py
 @router.get("/admin/audit/verify")
 async def admin_verify(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Recompute the audit hash chain."""
     return await agent_client.call("GET", "/v1/admin/audit/verify", _rid(request))  # forward
 
 
+# route GET /k1/admin/audit/recent, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.get("/admin/audit/recent")
 async def admin_recent(request: Request, n: int = Query(20, ge=1, le=200), p: Principal = Depends(require_admin)) -> dict:
     """Newest audit entries first."""
     return await agent_client.call("GET", "/v1/admin/audit/recent", _rid(request), params={"n": n})  # forward
 
 
+# route GET /k1/admin/stats, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py, e2e/smoke.py
 @router.get("/admin/stats")
 async def admin_stats(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Index, graph, cache and safety counters."""
     return await agent_client.call("GET", "/v1/admin/stats", _rid(request))  # forward
 
 
+# route POST /k1/admin/cache/clear, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.post("/admin/cache/clear")
 async def admin_cache_clear(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Empty the semantic cache."""
     return await agent_client.call("POST", "/v1/admin/cache/clear", _rid(request))  # forward
 
 
+# route POST /k1/admin/eval, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.post("/admin/eval", status_code=202)
 async def admin_eval_start(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Start the evaluation suites in the background (409 while one is running)."""
     return await agent_client.call("POST", "/v1/admin/eval", _rid(request))  # forward
 
 
+# route GET /k1/admin/eval, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.get("/admin/eval")
 async def admin_eval_status(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Status of the last evaluation run and its report."""

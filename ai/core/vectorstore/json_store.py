@@ -55,9 +55,10 @@ import numpy as np  # vector maths
 from .base import EmbeddingMismatch, Hit, Record, match_filter  # shared contract
 
 
-class JsonVectorStore:
+class JsonVectorStore:  # tested in test_platform.py
     """Vector store backed by data/vectors/<collection>.json."""
 
+    # tested in test_platform.py
     def __init__(self, collection: str, directory: Path, fingerprint: str, dim: int):  # dim = EMBEDDING_DIM
         self.collection = collection  # e.g. "kb"
         self.path = Path(directory) / f"{collection}.json"  # e.g. data/vectors/kb.json
@@ -71,13 +72,15 @@ class JsonVectorStore:
         self._masks: dict[str, np.ndarray] = {}  # "version:filter" -> rows that match (see Performance above)
         self._load()  # read the file if it exists
 
+    # used by agent_api/routes.py (_scope, admin_ingest, admin_stats); core/bootstrap.py (ingest); core/retrieval.py (bm25_for);
+    #   tested in test_platform.py
     @property
     def version(self) -> int:
         """Write counter: changes after every upsert/delete/reset (derived indexes and caches key on it)."""
         return self._version  # persisted in the manifest, so it survives restarts
 
     # ------------------------------------------------------------------ io
-    def _load(self) -> None:
+    def _load(self) -> None:  # used here by JsonVectorStore.__init__
         """Read the JSON file into memory."""
         if not self.path.exists():  # new collection: start empty
             return  # nothing to load
@@ -89,6 +92,7 @@ class JsonVectorStore:
                          for r in data.get("records", [])]  # one Record per stored item
         self._rebuild()  # build the id index and the vector matrix
 
+    # used here by JsonVectorStore._load, JsonVectorStore.delete, JsonVectorStore.reset, JsonVectorStore.upsert
     def _rebuild(self) -> None:
         """Recompute the id index and the NumPy matrix after any change."""
         self._index = {r.id: i for i, r in enumerate(self._records)}  # id -> row number
@@ -96,14 +100,14 @@ class JsonVectorStore:
         # empty matrix keeps the right width
         self._matrix = np.asarray(vecs, dtype=np.float32) if vecs else np.zeros((0, self.dim), dtype=np.float32)
 
-    def _check(self) -> None:
+    def _check(self) -> None:  # used here by JsonVectorStore.search, JsonVectorStore.upsert
         """Refuse to work with vectors from a different embedding model."""
         if self._stored_fp and self._stored_fp != self.fingerprint:  # file built by another model
             raise EmbeddingMismatch(  # tell the user how to fix it
                 f"{self.path.name} was built with embeddings '{self._stored_fp}' but the current config is "
                 f"'{self.fingerprint}'. Rebuild it: python -m scripts.ingest_knowledge --force")
 
-    def _save(self) -> None:
+    def _save(self) -> None:  # used here by JsonVectorStore.delete, JsonVectorStore.reset, JsonVectorStore.upsert
         """Write the whole collection: manifest on the first line, one record per line, atomically."""
         self._version += 1  # new version on every write
         manifest = {"collection": self.collection, "fingerprint": self.fingerprint, "dim": self.dim,  # first line of the file
@@ -122,7 +126,7 @@ class JsonVectorStore:
         self._stored_fp = self.fingerprint  # the file now carries the current fingerprint
 
     # ------------------------------------------------------------------ writes
-    def upsert(self, records: list[Record]) -> int:
+    def upsert(self, records: list[Record]) -> int:  # used by core/ingest.py (ingest); tested in test_platform.py
         """Insert new records or replace existing ones with the same id; then save."""
         with self._lock:  # one writer at a time
             self._check()  # do not mix embedding spaces
@@ -139,7 +143,7 @@ class JsonVectorStore:
             self._save()  # persist
             return len(records)  # how many were written
 
-    def delete(self, filter: dict) -> int:
+    def delete(self, filter: dict) -> int:  # used by core/ingest.py (ingest)
         """Delete records whose metadata matches the filter; returns how many were removed."""
         with self._lock:  # one writer at a time
             keep = [r for r in self._records if not match_filter(r.metadata, filter)]  # records to keep
@@ -150,7 +154,7 @@ class JsonVectorStore:
                 self._save()  # persist
             return n  # how many were deleted
 
-    def reset(self) -> None:
+    def reset(self) -> None:  # used by core/bootstrap.py (ingest); tested in test_platform.py
         """Empty the collection and adopt the current fingerprint (used by ingest --force)."""
         with self._lock:  # one writer at a time
             self._records, self._stored_fp = [], None  # forget records and the old fingerprint
@@ -158,6 +162,7 @@ class JsonVectorStore:
             self._save()  # writes an empty collection with the new fingerprint
 
     # ------------------------------------------------------------------ reads
+    # used by core/retrieval.py (retrieve); k1/agents.py (deny_probe)
     def search(self, vector: list[float], k: int, filter: dict | None = None) -> list[Hit]:
         """Exact top-k cosine search, optionally restricted by a metadata filter."""
         with self._lock:  # consistent snapshot while searching
@@ -172,7 +177,7 @@ class JsonVectorStore:
             order = np.argsort(-scores, kind="stable")[:k]  # best first; stable keeps file order on ties
             return [Hit(self._records[i], float(scores[i])) for i in order if np.isfinite(scores[i])]  # drop filtered
 
-    def mask(self, filter: dict) -> np.ndarray:
+    def mask(self, filter: dict) -> np.ndarray:  # used here by JsonVectorStore.count, JsonVectorStore.search
         """Boolean array: True for rows whose metadata matches the filter (cached per version + filter)."""
         key = f"{self._version}:{json.dumps(filter, sort_keys=True, default=str)}"  # same filter, same data -> same mask
         m = self._masks.get(key)  # cached?
@@ -187,16 +192,21 @@ class JsonVectorStore:
         """Records for the given ids, in the given order (unknown ids are skipped)."""
         return [self._records[self._index[i]] for i in ids if i in self._index]  # skip unknown ids
 
+    # used by agent_api/routes.py (admin_stats, document, documents); core/graphrag.py (build_graph); core/ingest.py (ingest);
+    #   core/retrieval.py (__init__); k1/agents.py (graph_context); tested in test_k1.py, test_platform.py
     def iter_records(self, filter: dict | None = None) -> Iterator[Record]:
         """Iterate over all (matching) records."""
         for r in list(self._records):  # copy so the caller may write while iterating
             if match_filter(r.metadata, filter):  # filter matches
                 yield r  # return it
 
+    # used by agent_api/routes.py (admin_stats); core/bootstrap.py (_stale_stores, ingest, needs_ingest); core/ingest.py (ingest);
+    #   scripts/doctor.py (acl_ok, main); tested in test_platform.py
     def count(self, filter: dict | None = None) -> int:
         """Number of records (matching the filter if one is given)."""
         return int(self.mask(filter).sum()) if filter else len(self._records)  # fast path without a filter
 
+    # used by agent_api/main.py (ready); scripts/doctor.py (main)
     @property
     def stored_fingerprint(self) -> str | None:
         """Fingerprint written in the file (shown by /ready and scripts/doctor.py)."""

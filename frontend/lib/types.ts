@@ -9,7 +9,7 @@
  */
 
 /** The caller as GET /auth/me returns it: the permission scope every answer is computed in. */
-export interface Me {
+export interface Me {  // used by components/ScopeLine.tsx, lib/session.tsx
   id: string; // user id
   tenant: string; // company; other tenants' documents are invisible
   groups: string[]; // groups that decide which documents are readable
@@ -21,7 +21,7 @@ export interface Me {
 }
 
 /** One entry of GET /auth/dev-users (local test users). */
-export interface DevUser {
+export interface DevUser {  // used by app/login/page.tsx
   id: string; // user id
   name: string; // display name
   title: string; // job title
@@ -40,7 +40,7 @@ export interface Citation {
 }
 
 /** POST /k1/ask (and the "answer" event of /k1/ask/stream). */
-export interface AskResponse {
+export interface AskResponse {  // used by components/AnswerView.tsx, components/AskDesk.tsx, lib/stream.ts
   query_id: string; // correlates with the audit entry
   answer: string; // answer, or the refusal sentence
   citations: Citation[]; // supported sentences
@@ -51,13 +51,13 @@ export interface AskResponse {
 }
 
 /** One "step" event of /k1/ask/stream. */
-export interface StepEvent {
+export interface StepEvent {  // used by components/AskDesk.tsx, components/StepLedger.tsx, lib/stream.ts
   node: string; // graph node, e.g. "acl_recheck"
   label: string; // what the UI shows, e.g. "Re-checking permissions"
 }
 
 /** One row of GET /k1/documents. */
-export interface DocumentRow {
+export interface DocumentRow {  // used by components/AnswerView.tsx, components/AskDesk.tsx, components/DocumentRegister.tsx
   doc_id: string; // "fin-004"
   title: string; // document title
   department: string; // hr | finance | engineering | legal | security | operations
@@ -67,7 +67,7 @@ export interface DocumentRow {
 }
 
 /** GET /k1/documents/{id}. */
-export interface DocumentPage {
+export interface DocumentPage {  // used by components/DocumentReader.tsx
   doc_id: string; // id
   title: string; // title
   department: string; // department
@@ -77,7 +77,7 @@ export interface DocumentPage {
 }
 
 /** GET /k1/admin/stats. */
-export interface AdminStats {
+export interface AdminStats {  // used by components/AdminConsole.tsx
   index: { collection: string; chunks: number; documents: number; version: number; fingerprint: string | null };
   graph: { nodes?: number; edges?: number; communities?: number };
   cache: { hits: number; misses: number; scopes: number; entries: number; enabled: boolean };
@@ -87,7 +87,7 @@ export interface AdminStats {
 }
 
 /** One entry of GET /k1/admin/audit/recent (payload of a "k1.answer" or "k1.answer.cached" event). */
-export interface AuditEntry {
+export interface AuditEntry {  // used by components/AdminConsole.tsx
   seq: number; // position in the chain
   ts: string; // ISO time
   event_type: string; // k1.answer | k1.answer.cached
@@ -121,7 +121,7 @@ export interface EvalReport {
 }
 
 /** GET /k1/admin/eval. */
-export interface EvalStatus {
+export interface EvalStatus {  // used by components/AdminConsole.tsx
   running: boolean; // a run is in progress
   started_at?: number; // epoch seconds
   finished_at?: number | null; // epoch seconds

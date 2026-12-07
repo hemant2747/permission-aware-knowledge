@@ -26,12 +26,12 @@ export class ApiError extends Error {
 }
 
 /** A short random id for x-request-id (12 hex characters, like the Python services). */
-export function newRequestId(): string {
+export function newRequestId(): string {  // used by lib/stream.ts; used here by api
   return crypto.randomUUID().replace(/-/g, "").slice(0, 12); // 12 hex chars
 }
 
 /** Turn FastAPI's error body into one readable sentence. */
-export function describe(body: unknown, status: number): string {
+export function describe(body: unknown, status: number): string {  // used by lib/stream.ts; used here by api
   if (body && typeof body === "object" && "detail" in body) {
     const d = (body as { detail: unknown }).detail; // FastAPI puts the reason in "detail"
     if (typeof d === "string") return d; // plain message
@@ -41,6 +41,7 @@ export function describe(body: unknown, status: number): string {
 }
 
 /** Call the backend through the /api proxy. `path` starts with "/", e.g. "/k1/documents". */
+// used by app/login/page.tsx, components/AdminConsole.tsx, lib/session.tsx, lib/useApi.ts; used here by describe
 export async function api<T>(
   path: string,
   options: { method?: string; body?: unknown; auth?: boolean; acceptStatus?: number[] } = {}, // acceptStatus: e.g. [503] for /ready

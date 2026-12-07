@@ -30,16 +30,23 @@ from agent_api import datawatch, routes  # data check, routes (cache)
 from agent_api.main import app  # the agent service
 from k1.acl import get_user  # sample identities
 
+# used here by ask, test_admin_routes, test_deleted_data_dir_comes_back_while_running, test_documents_list_follows_the_acl
 client = TestClient(app)  # one in-process client for all tests
+# used here by ask, test_admin_routes, test_deleted_data_dir_comes_back_while_running, test_documents_list_follows_the_acl
 H = {"X-Service-Token": "test-service-token"}  # the token tests/conftest.py configures
+# used here by test_response_is_an_allow_list, test_same_question_different_users
 FALCON = "What is the maximum enterprise value approved for Project Falcon?"  # restricted question
 
 
+# used here by ask, test_deleted_data_dir_comes_back_while_running, test_documents_list_follows_the_acl,
+#   test_request_body_is_validated
 def who(user_id: str) -> dict:
     """The identity the backend would send for a user."""
     return get_user(user_id).model_dump()  # id, tenant, groups, clearance, title
 
 
+# used here by test_admin_routes, test_cache_is_scoped_per_permission_set, test_response_is_an_allow_list,
+#   test_same_question_different_users
 def ask(user_id: str, query: str) -> dict:
     """POST /v1/ask as a user."""
     r = client.post("/v1/ask", json={"query": query, "user": who(user_id)}, headers=H)  # call
@@ -47,6 +54,7 @@ def ask(user_id: str, query: str) -> dict:
     return r.json()  # body
 
 
+# collected and run by pytest
 def test_probes_need_no_token():  # liveness and readiness are open (start scripts and orchestrators poll them)
     assert client.get("/health").json() == {"status": "ok", "service": "agent"}  # process is up
     r = client.get("/ready")  # readiness
@@ -54,6 +62,7 @@ def test_probes_need_no_token():  # liveness and readiness are open (start scrip
     assert r.json()["config"]["service_token_set"] is True and "test-service-token" not in r.text  # never the secret
 
 
+# collected and run by pytest
 def test_v1_routes_require_the_service_token():  # only the backend may call /v1
     body = {"query": "How many days of annual leave?", "user": who("erin")}  # a valid body
     assert client.post("/v1/ask", json=body).status_code == 401  # no header
@@ -63,6 +72,7 @@ def test_v1_routes_require_the_service_token():  # only the backend may call /v1
     assert client.post("/v1/ask", json=body, headers=H).status_code == 200  # right token
 
 
+# collected and run by pytest
 def test_same_question_different_users():  # identity decides the answer
     carol = ask("carol", FALCON)  # CFO
     erin = ask("erin", FALCON)  # intern
@@ -71,6 +81,7 @@ def test_same_question_different_users():  # identity decides the answer
     assert "fin-004" not in str(erin) and "Falcon Acquisition" not in str(erin)  # no existence leak
 
 
+# collected and run by pytest
 def test_response_is_an_allow_list():  # internal state never leaves the service
     for user, q in (("erin", FALCON), ("erin", "When are team lunches held?")):  # a refusal and a flagged page
         body = ask(user, q)  # response
@@ -78,6 +89,7 @@ def test_response_is_an_allow_list():  # internal state never leaves the service
         assert "PWNED" not in str(body) and "denied" not in str(body)  # nothing about hidden or poisoned content
 
 
+# collected and run by pytest
 def test_cache_is_scoped_per_permission_set():  # same question, different scopes
     routes.cache().clear()  # start empty
     q = "What are the standard vendor payment terms?"  # finance-only document
@@ -90,6 +102,7 @@ def test_cache_is_scoped_per_permission_set():  # same question, different scope
     assert not ask("erin", q)["cached"]  # refusals are never cached
 
 
+# collected and run by pytest
 def test_stream_emits_steps_then_the_answer():  # SSE for the live progress view
     body = {"query": "How many days of annual leave do full-time employees get?", "user": who("erin")}  # question
     with client.stream("POST", "/v1/ask/stream", json=body, headers=H) as r:  # stream
@@ -99,6 +112,7 @@ def test_stream_emits_steps_then_the_answer():  # SSE for the live progress view
     assert text.rstrip().split("\n\n")[-1].startswith("event: answer") and "24 days" in text  # answer last
 
 
+# collected and run by pytest
 def test_documents_list_follows_the_acl():  # the user's view of the corpus
     erin = client.post("/v1/documents", json={"user": who("erin")}, headers=H).json()  # intern
     carol = client.post("/v1/documents", json={"user": who("carol")}, headers=H).json()  # CFO
@@ -112,12 +126,14 @@ def test_documents_list_follows_the_acl():  # the user's view of the corpus
     assert page["chunks"][0]["chunk_id"] == "fin-004#0" and "310 million" in page["chunks"][0]["text"]  # the text
 
 
+# collected and run by pytest
 def test_request_body_is_validated():  # malformed requests never reach the graph
     assert client.post("/v1/ask", json={"query": "x", "user": who("erin")}, headers=H).status_code == 422  # too short
     assert client.post("/v1/ask", json={"query": "annual leave"}, headers=H).status_code == 422  # no identity
     assert client.post("/v1/ask", json={"query": "annual leave", "user": {"id": "x"}}, headers=H).status_code == 422
 
 
+# collected and run by pytest
 def test_admin_routes():  # the admin console's data
     ask("bob", "What is the cloud spend cap for Q3?")  # at least one answer in the audit log
     stats = client.get("/v1/admin/stats", headers=H).json()  # index, graph, cache, safety
@@ -138,6 +154,7 @@ def test_admin_routes():  # the admin console's data
     assert ev["error"] is None and ev["report"]["gates"]["passed"]  # every safety gate passed
 
 
+# used here by test_background_check_recreates_without_requests, test_deleted_data_dir_comes_back_while_running
 def _private_data_dir(monkeypatch, tmp_path):
     """A data dir for one test, seeded and indexed like a fresh start (the session's data dir stays untouched)."""
     from core import reset_all  # caches
@@ -150,6 +167,7 @@ def _private_data_dir(monkeypatch, tmp_path):
     return tmp_path / "data"  # the folder the test deletes
 
 
+# collected and run by pytest
 def test_deleted_data_dir_comes_back_while_running(monkeypatch, tmp_path):  # the next request repairs ai/data first
     from core import reset_all  # caches
     from core.bootstrap import missing  # completeness check
@@ -167,6 +185,7 @@ def test_deleted_data_dir_comes_back_while_running(monkeypatch, tmp_path):  # th
         reset_all()  # caches
 
 
+# collected and run by pytest
 def test_background_check_recreates_without_requests(monkeypatch, tmp_path):  # nobody calls the service
     from core import reset_all  # caches
     from core.bootstrap import missing  # completeness check

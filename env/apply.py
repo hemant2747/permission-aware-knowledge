@@ -24,13 +24,15 @@ import shutil  # .env.bak
 import sys  # arguments, exit code
 from pathlib import Path  # files
 
+# used here by main
 ROOT = Path(__file__).resolve().parent.parent  # repository root
-KEEP = {"AGENT_SERVICE_TOKEN", "JWT_SECRET", "LLM_API_KEY", "EMBEDDING_API_KEY", "AZURE_OPENAI_ENDPOINT",
+KEEP = {"AGENT_SERVICE_TOKEN", "JWT_SECRET", "LLM_API_KEY", "EMBEDDING_API_KEY", "AZURE_OPENAI_ENDPOINT",  # used here by main
         "ENTRA_TENANT_ID", "ENTRA_AUDIENCE"}  # carried over from the current .env unless the profile sets them
+# used here by main, values
 LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")  # KEY=value
 
 
-def values(path: Path) -> dict[str, str]:
+def values(path: Path) -> dict[str, str]:  # used here by main
     """KEY -> value of a .env-style file (comments ignored)."""
     out = {}  # result
     if path.exists():  # no file = no values
@@ -41,6 +43,7 @@ def values(path: Path) -> dict[str, str]:
     return out  # KEY -> value
 
 
+# used here by  and at module level
 def main(argv: list[str]) -> int:  # entry point; returns the exit code
     profiles = sorted(p.stem for p in (ROOT / "env").glob("*.env"))  # available profiles
     if not argv or argv[0] in ("-h", "--help", "--list"):  # no profile given

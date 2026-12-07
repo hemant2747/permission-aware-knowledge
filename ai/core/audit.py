@@ -37,23 +37,29 @@ from typing import Any, Iterator  # type hints
 
 from .config import get_settings  # AUDIT_BACKEND, DATA_DIR
 
+# used here by AuditLog._tail, AuditLog.verify
 GENESIS = "0" * 64  # the "previous hash" of the very first entry
 
 
-def canonical(obj: Any) -> str:
+def canonical(obj: Any) -> str:  # used here by AuditLog.append, AuditLog.verify
     """Deterministic JSON: sorted keys, no spaces. The same entry always gives the same string (and hash)."""
     # sorted keys, compact separators, non-JSON values as strings
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str, ensure_ascii=False)
 
 
+# used by agent_api/routes.py (_audit_cache_hit); k1/agents.py (audit); used here by AuditLog.append, AuditLog.verify
 def sha256(s: str) -> str:
     """Hex SHA-256 of a string."""
     return hashlib.sha256(s.encode("utf-8")).hexdigest()  # 64 hex characters
 
 
+# used by agent_api/routes.py (_audit_cache_hit, admin_recent, admin_verify); k1/agents.py (audit); scripts/demo.py (main); tested
+#   in test_k1.py, test_platform.py
 class AuditLog:
     """One named stream of hash-chained entries (K1 uses the stream "k1")."""
 
+    # used by agent_api/routes.py (_audit_cache_hit, admin_recent, admin_verify); k1/agents.py (audit); scripts/demo.py (main);
+    #   tested in test_k1.py, test_platform.py
     def __init__(self, stream: str):  # stream = log name, e.g. 'k1'
         self.stream = stream  # stream name: file name or collection suffix
         self.s = get_settings()  # settings at construction time
@@ -69,7 +75,7 @@ class AuditLog:
             self.path = Path(self.s.data_dir) / "audit" / f"{stream}.jsonl"  # e.g. data/audit/k1.jsonl
             self.path.parent.mkdir(parents=True, exist_ok=True)  # create data/audit/ if needed
 
-    def _tail(self) -> tuple[int, str]:
+    def _tail(self) -> tuple[int, str]:  # used here by AuditLog.append
         """(sequence number, hash) of the last entry, or (0, GENESIS) for an empty log."""
         if self.coll is not None:  # mongo: highest seq
             last = self.coll.find_one(sort=[("seq", -1)])  # entry with the highest seq
@@ -86,6 +92,7 @@ class AuditLog:
         d = json.loads(last_line)  # parse the last entry
         return d["seq"], d["hash"]  # where the chain ends
 
+    # used by agent_api/routes.py (_audit_cache_hit); k1/agents.py (audit)
     def append(self, event_type: str, payload: dict[str, Any], actor: str = "system") -> dict:
         """Add one entry chained to the previous one; returns the stored entry."""
         with self._lock:  # read tail + write must not interleave with another append
@@ -108,6 +115,7 @@ class AuditLog:
                     fh.write(canonical(entry) + "\n")  # one JSON line per entry
             return entry  # the stored entry (with its hash)
 
+    # used by agent_api/routes.py (admin_verify); scripts/demo.py (main); used here by AuditLog.tail, AuditLog.verify
     def entries(self) -> Iterator[dict]:
         """All entries in order."""
         if self.coll is not None:  # MongoDB backend
@@ -119,7 +127,7 @@ class AuditLog:
                     if line.strip():  # skip blank lines
                         yield json.loads(line)  # parsed entry
 
-    def tail(self, n: int = 20) -> list[dict]:
+    def tail(self, n: int = 20) -> list[dict]:  # used by agent_api/routes.py (admin_recent); tested in test_k1.py
         """The last n entries, newest first (admin console). Reads the whole file: fine for a demo-sized log."""
         if self.coll is not None:  # MongoDB: let the database sort and limit
             return list(self.coll.find({}, {"_id": 0}).sort("seq", -1).limit(n))  # newest first
@@ -130,6 +138,7 @@ class AuditLog:
                 last.pop(0)  # drop the oldest
         return list(reversed(last))  # newest first
 
+    # used by agent_api/routes.py (admin_verify); scripts/demo.py (main); tested in test_k1.py, test_platform.py
     def verify(self) -> tuple[bool, int | None]:
         """Recompute the chain. Returns (ok, first_bad_seq)."""
         prev = GENESIS  # expected previous hash of the first entry

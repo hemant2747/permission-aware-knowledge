@@ -39,13 +39,17 @@ import urllib.request  # HTTP client
 import uuid  # request ids
 from pathlib import Path  # log files
 
+# used here by _inside, log_dir, setting
 ROOT = Path(__file__).resolve().parent.parent  # repository root
+# used by e2e/recreate.py (main); used here by check, main
 FAILED: list[str] = []  # names of failed checks
+# used here by call, main, stream
 TIMEOUT = 180  # seconds per call (--timeout)
+# used here by main
 FALCON = "What is the maximum enterprise value approved for Project Falcon?"  # restricted to finance leaders + exec
 
 
-def setting(name: str, default: str) -> str:
+def setting(name: str, default: str) -> str:  # used by e2e/recreate.py (data_dir, graphrag, json_vectors); used here by log_dir
     """A setting the way the services read it: environment variable first, then the root .env, then the default."""
     if os.environ.get(name):  # the shell wins
         return os.environ[name]  # e.g. LLM_PROVIDER=ollama for one run
@@ -57,7 +61,7 @@ def setting(name: str, default: str) -> str:
     return default  # not configured
 
 
-def _inside(value: str) -> Path | None:
+def _inside(value: str) -> Path | None:  # used here by log_dir
     """value as a folder inside this repository (relative = relative to it), or None when it points outside -
     start-all.* never write the logs outside the repository, so neither do the checks look there."""
     value = value.strip().replace("\\", "/")  # Windows separators from .env / .run/log-dir
@@ -72,7 +76,7 @@ def _inside(value: str) -> Path | None:
     return d if inside.parts else None  # the repository itself is not a log folder
 
 
-def log_dir() -> Path:
+def log_dir() -> Path:  # used by e2e/recreate.py (logs, main, plan); used here by main
     """The folder start-all writes the logs to - always inside this repository: LOG_DIR from the shell, else what
     start-all noted for the running stack in .run/log-dir, else LOG_DIR in .env, else logs/."""
     try:  # written by start-all on every start
@@ -86,6 +90,7 @@ def log_dir() -> Path:
     return ROOT / "logs"  # the default
 
 
+# used by e2e/recreate.py (main, wait_ready); used here by main
 def call(base: str, method: str, path: str, token: str | None = None, body: dict | None = None,
          rid: str | None = None) -> tuple[int, dict]:
     """One call through the frontend proxy; returns (status, JSON body)."""
@@ -107,7 +112,7 @@ def call(base: str, method: str, path: str, token: str | None = None, body: dict
             return e.code, {"raw": raw.decode(errors="replace")[:300]}  # keep a short raw excerpt
 
 
-def stream(base: str, token: str, query: str) -> tuple[int, list[tuple[str, dict]]]:
+def stream(base: str, token: str, query: str) -> tuple[int, list[tuple[str, dict]]]:  # used here by main
     """POST /k1/ask/stream through the proxy; returns (status, [(event, data), ...])."""
     req = urllib.request.Request(base + "/api/k1/ask/stream", data=json.dumps({"query": query}).encode(),
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
@@ -127,7 +132,7 @@ def stream(base: str, token: str, query: str) -> tuple[int, list[tuple[str, dict
     return status, events  # all events
 
 
-def check(name: str, ok: bool, detail: str = "") -> bool:
+def check(name: str, ok: bool, detail: str = "") -> bool:  # used by e2e/recreate.py (main, run); used here by main
     """Print and record one check."""
     print(f"  {'ok' if ok else 'FAIL'}  {name}" + (f"  ({detail})" if detail else ""))  # one line
     if not ok:  # failed check
@@ -135,6 +140,7 @@ def check(name: str, ok: bool, detail: str = "") -> bool:
     return ok  # so callers can branch
 
 
+# used here by  and at module level
 def main() -> int:  # entry point; returns the exit code
     global TIMEOUT  # per-call timeout from the command line
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])  # command-line parser

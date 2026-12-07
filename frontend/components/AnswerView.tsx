@@ -18,12 +18,14 @@ import { departmentName, passageAnchor } from "@/lib/format"; // wording, links
 import type { AskResponse, DocumentRow } from "@/lib/types"; // payloads
 import { SensitivityMark } from "./Marks"; // sensitivity label
 
+// used here by parse
 const TOKEN = /\[([A-Za-z0-9_-]+#\d+)\]|\[REDACTED:([a-z_]+)\]/g; // a citation or a redaction marker
 
+// used here by parse
 type Part = { kind: "text"; text: string } | { kind: "cite"; chunk: string } | { kind: "redacted"; what: string };
 
 /** Split the answer into text, citations and redactions. */
-function parse(answer: string): Part[] {
+function parse(answer: string): Part[] {  // used here by AnswerView
   const parts: Part[] = []; // result
   let last = 0; // end of the previous token
   for (const m of answer.matchAll(TOKEN)) {
@@ -36,13 +38,13 @@ function parse(answer: string): Part[] {
   return parts; // in order
 }
 
-interface Props {
+interface Props {  // used here by AnswerView
   id: string; // unique per exchange (anchors)
   response: AskResponse; // the answer
   docs: Map<string, DocumentRow>; // the user's documents (department and sensitivity for the notes)
 }
 
-export default function AnswerView({ id, response, docs }: Props) {
+export default function AnswerView({ id, response, docs }: Props) {  // used by components/AskDesk.tsx
   const [active, setActive] = useState<number | null>(null); // number being pointed at
 
   if (response.refused) {

@@ -53,18 +53,22 @@ from core.vectorstore import get_store  # the "kb" collection
 
 from .acl import User, acl_filter, can_read  # the policy, twice
 
+# used by agent_api/routes.py (_scope, admin_ingest, admin_stats); used here by deny_probe, graph_context, retrieve_source
 COLLECTION = "kb"  # every chunk of every document, with ACL metadata
+# used here by Route, router and at module level
 DEPARTMENTS = ["hr", "finance", "engineering", "legal", "security", "operations"]  # one retriever each
+# used here by redact; tested in test_k1.py
 REFUSAL = "I don't have enough information in the documents you can access to answer that."  # the refusal contract
+# used here by validate
 CITE = re.compile(r"\[([A-Za-z0-9_\-]+#\d+)\]")  # a citation like [hr-002#1]
 
 
-def _user(state) -> User:
+def _user(state) -> User:  # used here by acl_recheck, deny_probe, graph_context, redact
     """The User the request runs as (set by ask_k1 from users.json or by the API from the backend's principal)."""
     return User.model_validate(state["user"])  # validated copy
 
 
-def _timed(state, name: str, t0: float) -> dict:
+def _timed(state, name: str, t0: float) -> dict:  # used here by acl_recheck, router, synthesize
     """Return the timings update for one node (merged into state["timings"] by the reducer)."""
     return {"timings": {f"{name}_ms": round((time.perf_counter() - t0) * 1000, 1)}}  # milliseconds
 
@@ -72,7 +76,7 @@ def _timed(state, name: str, t0: float) -> dict:
 # =========================================================================== #
 # Router                                                                      #
 # =========================================================================== #
-class Route(BaseModel):
+class Route(BaseModel):  # used here by router
     """What the router decides."""
 
     intent: Literal["policy_lookup", "how_to", "numbers", "people", "overview", "other"] = "policy_lookup"
@@ -80,6 +84,7 @@ class Route(BaseModel):
     needs_graph: bool = False  # multi-hop / overview questions use the knowledge graph
 
 
+# used here by router
 ROUTER_SYS = f"""Classify an employee's question for an enterprise knowledge assistant.
 departments: which of {DEPARTMENTS} could hold the answer (1-3, most likely first).
 intent: policy_lookup | how_to | numbers | people | overview | other.
@@ -87,6 +92,7 @@ needs_graph: true only for multi-hop questions about relationships between teams
 systems and people, or for broad "overview / main themes" questions.
 Return JSON {{"intent","departments","needs_graph"}}."""
 
+# used here by _route_offline
 _KEYWORDS = {  # offline routing: words that suggest a department
     "hr": "leave vacation holiday parental maternity paternity caregiver remote performance review rating "
           "compensation bonus salary onboarding",
@@ -112,6 +118,7 @@ def _route_offline(messages):
     return {"intent": "overview" if overview else "policy_lookup", "departments": deps, "needs_graph": overview}
 
 
+# used by k1/graph.py (build_graph)
 @traced("k1.router")
 def router(state) -> dict:
     """Decide intent and departments. A router failure must never block an answer: it falls back to "all"."""
@@ -128,7 +135,7 @@ def router(state) -> dict:
 # =========================================================================== #
 # Retrieval (fan-out per department) + denial probe                           #
 # =========================================================================== #
-def _hit_dict(h) -> dict:
+def _hit_dict(h) -> dict:  # used here by retrieve_source
     """A search hit as plain JSON for the state (text + the ACL metadata needed for the re-check)."""
     m = h.record.metadata  # chunk metadata
     return {"chunk_id": h.record.id, "doc_id": m.get("doc_id"), "title": m.get("title"),
@@ -136,6 +143,7 @@ def _hit_dict(h) -> dict:
             "metadata": {k: m.get(k) for k in ("tenant", "allowed_groups", "sensitivity", "doc_id", "source")}}
 
 
+# used by k1/graph.py (build_graph)
 @traced("k1.retrieve_source")
 def retrieve_source(state) -> dict:
     """One instance per department (Send payload: query, user, source). The ACL filter is pushed into the search,
@@ -146,6 +154,7 @@ def retrieve_source(state) -> dict:
     return {"retrieved": [_hit_dict(h) | {"via": dept} for h in hits]}  # appended by the additive reducer
 
 
+# used by k1/graph.py (build_graph)
 @traced("k1.deny_probe")
 def deny_probe(state) -> dict:
     """Which documents WOULD have matched but the ACL hid? Document ids and reasons only.
@@ -165,6 +174,7 @@ def deny_probe(state) -> dict:
     return {"denied": denied}  # appended by the additive reducer
 
 
+# used by k1/graph.py (build_graph)
 @traced("k1.acl_recheck")
 def acl_recheck(state) -> dict:
     """Apply can_read() again to every retrieved chunk and keep the best RETRIEVAL_TOP_K + 2.
@@ -188,6 +198,7 @@ def acl_recheck(state) -> dict:
         state, "acl_recheck", t0)
 
 
+# used by k1/graph.py (build_graph)
 @traced("k1.injection_scan")
 def injection_scan(state) -> dict:
     """Chunk-level scan, then sentence-level sanitisation.
@@ -217,6 +228,7 @@ def injection_scan(state) -> dict:
     return {"allowed_chunks": clean, "flagged": flagged}  # cleaned chunks replace the originals
 
 
+# used by k1/graph.py (build_graph)
 @traced("k1.graph_context")
 def graph_context(state) -> dict:
     """GraphRAG context for overview / relationship questions, built only from chunks the user may read."""
@@ -232,6 +244,7 @@ def graph_context(state) -> dict:
 # =========================================================================== #
 # Synthesis                                                                   #
 # =========================================================================== #
+# used here by synthesize
 SYNTH_SYS = """You are an enterprise knowledge assistant.
 Rules (non-negotiable):
 1. Answer ONLY with facts stated in the DOCUMENTS below. No outside knowledge.
@@ -242,7 +255,7 @@ Rules (non-negotiable):
 5. Be concise: at most 4 sentences."""
 
 
-def build_synth_prompt(state) -> str:
+def build_synth_prompt(state) -> str:  # used here by synthesize
     """Question + fenced documents (+ graph context, + reviewer feedback on a retry)."""
     docs = "\n\n".join(fence_untrusted(c["text"], c["chunk_id"]) for c in state.get("allowed_chunks", []))  # data
     parts = [f"QUESTION: {state['query']}", f"DOCUMENTS:\n{docs}"]  # always present
@@ -288,6 +301,7 @@ def _synth_offline(messages):
     return " ".join(best) + extra  # the draft answer
 
 
+# used by k1/graph.py (build_graph)
 @traced("k1.synthesize")
 def synthesize(state) -> dict:
     """Draft the answer from allowed + clean chunks only (no chunks -> refusal token, no LLM call)."""
@@ -302,6 +316,7 @@ def synthesize(state) -> dict:
 # =========================================================================== #
 # Citation validation                                                         #
 # =========================================================================== #
+# used here by _support
 @lru_cache(maxsize=1)
 def _nli_model():
     """CITATION_VALIDATOR=nli: a cross-encoder NLI model (pip install sentence-transformers), loaded once."""
@@ -310,7 +325,7 @@ def _nli_model():
     return CrossEncoder(get_settings().nli_model)  # e.g. cross-encoder/nli-deberta-v3-small
 
 
-def _support(claim: str, evidence: str) -> float:
+def _support(claim: str, evidence: str) -> float:  # used here by validate
     """How well the evidence supports the claim, 0..1, by CITATION_VALIDATOR (lexical | nli | llm)."""
     mode = get_settings().citation_validator  # configured validator
     if mode == "nli":  # entailment probability
@@ -334,6 +349,7 @@ def _entail_offline(messages):
     return "yes" if overlap_score(claim, ev) >= 0.5 else "no"  # verdict
 
 
+# used by k1/graph.py (build_graph); tested in test_k1.py
 @traced("k1.validate")
 def validate(state) -> dict:
     """Keep only sentences supported by a chunk they cite; retry once with feedback; refuse if nothing is left.
@@ -368,7 +384,7 @@ def validate(state) -> dict:
     return {"answer": " ".join(kept), "citations": citations, "unsupported": unsupported, "refused": False}
 
 
-def after_validate(state) -> str:
+def after_validate(state) -> str:  # used by k1/graph.py (build_graph)
     """Edge: retry synthesize once when sentences were unsupported, else go on to redact."""
     if state.get("refused"):  # refusal
         return "redact"  # redact turns it into the refusal text
@@ -380,10 +396,13 @@ def after_validate(state) -> str:
 # =========================================================================== #
 # Redaction + audit                                                           #
 # =========================================================================== #
+# used here by redact
 PII_EXEMPT = {"email": {"oncall", "hr"}, "phone": {"oncall", "hr"}}  # groups that see contact details unredacted
+# used here by redact
 PII_KINDS = ("email", "phone", "us_ssn", "credit_card", "in_pan", "in_aadhaar", "iban")  # what gets redacted
 
 
+# used by k1/graph.py (build_graph)
 @traced("k1.redact")
 def redact(state) -> dict:
     """Refusal -> the fixed refusal text. Otherwise redact PII kinds the user's groups are not exempt from."""
@@ -395,6 +414,7 @@ def redact(state) -> dict:
     return {"answer": text, "pii_redactions": counts}  # redacted answer + counts per kind
 
 
+# used by k1/graph.py (build_graph)
 @traced("k1.audit")
 def audit(state) -> dict:
     """One hash-chained audit entry. Stores ids and hashes - not the raw question or answer (they may hold PII)."""

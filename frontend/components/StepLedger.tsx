@@ -13,7 +13,7 @@
 import type { StepEvent } from "@/lib/types"; // stream events
 
 /** Fold repeated nodes: [{node, label, count}] in first-seen order. */
-function fold(steps: StepEvent[]): { node: string; label: string; count: number }[] {
+function fold(steps: StepEvent[]): { node: string; label: string; count: number }[] {  // used here by StepLedger
   const out: { node: string; label: string; count: number }[] = []; // result
   for (const s of steps) {
     const seen = out.find((o) => o.node === s.node); // already listed?
@@ -24,13 +24,14 @@ function fold(steps: StepEvent[]): { node: string; label: string; count: number 
 }
 
 /** The text of one folded line. */
-function text(node: string, label: string, count: number): string {
+function text(node: string, label: string, count: number): string {  // used here by StepLedger, fold
   if (node === "retrieve_source" && count > 1) return `${label} (${count} departments in parallel)`; // fan-out
   if (node === "synthesize" && count > 1) return `${label} (rewritten after the citation check)`; // retry
   if (node === "validate" && count > 1) return `${label} (twice)`; // checked both drafts
   return label; // plain
 }
 
+// used by components/AskDesk.tsx
 export default function StepLedger({ steps, running }: { steps: StepEvent[]; running: boolean }) {
   const lines = fold(steps); // one line per node
   if (lines.length === 0 && running) return <p className="muted">Starting…</p>; // before the first event

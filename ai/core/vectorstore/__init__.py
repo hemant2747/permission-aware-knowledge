@@ -31,6 +31,7 @@ __all__ = ["get_store", "get_mongo_db", "reset_stores", "cached_stores", "Hit", 
            "match_filter", "prefix_filter"]
 
 
+# used here by get_mongo_db, get_store, reset_stores
 @lru_cache(maxsize=1)  # a MongoClient holds a connection pool: create it once
 def _client():
     from .mongo_store import mongo_client  # imported lazily so the JSON mode never needs pymongo
@@ -38,14 +39,18 @@ def _client():
     return mongo_client(get_settings().mongo_uri)  # client for MONGO_URI
 
 
-def get_mongo_db():
+def get_mongo_db():  # used by core/audit.py (AuditLog.__init__); core/graphrag.py (KnowledgeGraph.save, mongo_neighborhood)
     """Shared MongoDB database handle (vector store and audit log use the same client)."""
     return _client()[get_settings().mongo_db]  # database MONGO_DB
 
 
+# used here by cached_stores, get_store, reset_stores
 _STORES: dict[str, VectorStore] = {}  # cache: collection name -> store object
 
 
+# used by agent_api/main.py (ready); agent_api/routes.py (_scope, admin_ingest, admin_stats); core/bootstrap.py (ingest,
+#   needs_ingest); core/graphrag.py (build_graph); core/ingest.py (ingest); core/retrieval.py (Retriever.__init__); k1/agents.py
+#   (deny_probe, graph_context); scripts/doctor.py (acl_ok, main); tested in test_k1.py, test_platform.py
 def get_store(collection: str) -> VectorStore:
     """Return the store for a collection, built for the configured backend (cached per process)."""
     if collection in _STORES:  # reuse: the JSON store keeps its matrix in memory
@@ -65,12 +70,12 @@ def get_store(collection: str) -> VectorStore:
     return store  # the store for this collection
 
 
-def cached_stores() -> dict[str, VectorStore]:
+def cached_stores() -> dict[str, VectorStore]:  # used by core/bootstrap.py (_stale_stores)
     """A copy of the cache: collection name -> store object built in this process."""
     return dict(_STORES)  # copy: the caller may reset the cache while looking at it
 
 
-def reset_stores() -> None:
+def reset_stores() -> None:  # used by core/bootstrap.py (heal)
     """Forget cached stores and the MongoDB client (after switching VECTOR_BACKEND at runtime)."""
     _STORES.clear()  # forget stores
     _client.cache_clear()  # forget the MongoDB client

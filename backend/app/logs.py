@@ -21,11 +21,13 @@ from __future__ import annotations  # postponed annotations
 
 import logging.config  # dictConfig
 
+# used here by  and at module level
 SERVICE = "backend"  # tag shown in every line
+# used here by log_config
 FORMAT = f"%(asctime)s %(levelname)-5s [{SERVICE}] %(name)s: %(message)s"  # timestamp, level, service, logger, text
 
 
-def log_config(level: str = "INFO") -> dict:
+def log_config(level: str = "INFO") -> dict:  # used here by setup_logging
     """dictConfig for our loggers and uvicorn's (uvicorn's access log is off - the middleware logs requests)."""
     return {
         "version": 1,  # dictConfig schema version
@@ -43,7 +45,7 @@ def log_config(level: str = "INFO") -> dict:
     }
 
 
-def setup_logging(level: str = "INFO") -> dict:
+def setup_logging(level: str = "INFO") -> dict:  # used by backend/app/__main__.py (main); backend/app/main.py (create_app)
     """Apply the configuration and return it."""
     cfg = log_config(level)  # build
     logging.config.dictConfig(cfg)  # apply now

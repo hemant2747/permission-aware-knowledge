@@ -48,13 +48,18 @@ from pydantic import BaseModel, Field  # Principal model
 from .bootstrap import ensure_data  # recreate backend/data/ if it was deleted
 from .config import get_settings  # auth settings
 
+# used here by get_principal
 bearer = HTTPBearer(auto_error=False)  # auto_error=False: we return our own 401 message when the header is missing
 
 
+# used here by _decode, mint_dev_token
 DEV_ISSUER = "k1-knowledge-dev"  # "iss" of dev tokens (checked on decode)
+# used here by principal_from_claims
 CLEARANCE_ROLE = re.compile(r"^Clearance\.([0-3])$")  # Entra app role "Clearance.2" -> clearance 2
 
 
+# used by backend/app/main.py (me, metrics); backend/app/routes.py (admin_cache_clear, admin_eval_start, admin_eval_status); used
+#   here by get_principal, principal_from_claims, rate_limit, require_admin
 class Principal(BaseModel):
     """The authenticated caller, as the agents and the audit log see it."""
 
@@ -66,18 +71,19 @@ class Principal(BaseModel):
     name: str = ""  # display name
     title: str = ""  # job title (display only)
 
+    # used by backend/app/main.py (me); used here by require_admin; tested in backend/test_api.py
     @property
     def is_admin(self) -> bool:
         """Admins may re-index, read the audit log and run the evaluation."""
         return "Admin" in self.roles  # role from the token
 
-    def identity(self) -> dict:
+    def identity(self) -> dict:  # used by backend/app/routes.py (ask, ask_stream, document)
         """What the agent service needs to scope a search: sent with every /v1 call."""
         return {"id": self.id, "tenant": self.tenant, "groups": self.groups, "clearance": self.clearance,
                 "title": self.title}  # the agent's k1.acl.User
 
 
-def _dev_users() -> dict:
+def _dev_users() -> dict:  # used here by dev_users, mint_dev_token
     """users.json, but only in local dev mode."""
     s = get_settings()  # current configuration
     if s.env != "local" or s.auth_mode != "dev":  # never expose or mint dev identities outside local dev mode
@@ -86,14 +92,14 @@ def _dev_users() -> dict:
     return json.loads(s.users_file.read_text(encoding="utf-8"))  # {"frank": {...}, "erin": {...}}
 
 
-def dev_users() -> list[dict]:
+def dev_users() -> list[dict]:  # used by backend/app/main.py (list_dev_users)
     """The dev users for the frontend's sign-in page (no secrets; groups and clearance help explain the demo)."""
     return [{"id": k, "name": v.get("name", k), "title": v.get("title", ""), "roles": v.get("roles", []),  # one per user
              "groups": v.get("groups", []), "clearance": v.get("clearance", 0), "tenant": v.get("tenant", "")}
             for k, v in _dev_users().items()]
 
 
-def mint_dev_token(user_id: str, ttl_s: int = 3600) -> str:
+def mint_dev_token(user_id: str, ttl_s: int = 3600) -> str:  # used by backend/app/main.py (dev_token)
     """Create a dev token for a user from data/users.json (local development only)."""
     s = get_settings()  # current configuration
     users = _dev_users()  # 403 outside local dev mode
@@ -108,6 +114,7 @@ def mint_dev_token(user_id: str, ttl_s: int = 3600) -> str:
     return jwt.encode(claims, s.jwt_secret, algorithm="HS256")  # signed with JWT_SECRET
 
 
+# used here by _decode
 @lru_cache(maxsize=1)  # one JWKS client per process; it caches Entra's signing keys
 def _jwks_client() -> jwt.PyJWKClient:
     tid = get_settings().entra_tenant_id  # Entra tenant id
@@ -115,6 +122,7 @@ def _jwks_client() -> jwt.PyJWKClient:
     return jwt.PyJWKClient(f"https://login.microsoftonline.com/{tid}/discovery/v2.0/keys", cache_keys=True)
 
 
+# used here by principal_from_claims
 @lru_cache(maxsize=1)
 def _group_map() -> dict[str, str]:
     """Optional GUID -> group name mapping for Entra group claims (data/group_map.json)."""
@@ -122,7 +130,7 @@ def _group_map() -> dict[str, str]:
     return json.loads(p.read_text()) if p.exists() else {}  # empty mapping if the file is absent
 
 
-def _decode(token: str) -> dict:
+def _decode(token: str) -> dict:  # used here by get_principal
     """Verify the token's signature and standard claims; return its claims."""
     s = get_settings()  # current configuration
     if s.auth_mode == "dev":  # HS256 with the shared secret
@@ -135,7 +143,7 @@ def _decode(token: str) -> dict:
     )
 
 
-def principal_from_claims(c: dict) -> Principal:
+def principal_from_claims(c: dict) -> Principal:  # used here by get_principal; tested in backend/test_api.py
     """Map token claims to a Principal (dev and Entra tokens use different claim names)."""
     if get_settings().auth_mode == "dev":  # dev tokens: claims map 1:1
         return Principal(id=c["sub"], tenant=c["tid"], groups=c.get("groups", []), clearance=int(c.get("clearance", 0)),
@@ -149,6 +157,7 @@ def principal_from_claims(c: dict) -> Principal:
                      roles=roles, name=c.get("name", ""))
 
 
+# used by backend/app/main.py (me, metrics); backend/app/routes.py (document, documents); used here by rate_limit, require_admin
 def get_principal(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> Principal:
     """FastAPI dependency: the authenticated caller, or 401. Also records the user for the access log."""
     if creds is None:  # no Authorization header
@@ -162,6 +171,7 @@ def get_principal(request: Request, creds: HTTPAuthorizationCredentials | None =
     return p  # the caller
 
 
+# used by backend/app/routes.py (admin_cache_clear, admin_eval_start, admin_eval_status)
 def require_admin(p: Principal = Depends(get_principal)) -> Principal:
     """FastAPI dependency: the caller must have the Admin role, or 403."""
     if not p.is_admin:  # not an admin
@@ -169,11 +179,13 @@ def require_admin(p: Principal = Depends(get_principal)) -> Principal:
     return p  # the admin principal
 
 
+# used here by rate_limit, reset_rate_limits
 _CALLS: dict[str, deque] = defaultdict(deque)  # principal id -> timestamps of recent questions
+# used here by rate_limit, reset_rate_limits
 _CALLS_LOCK = threading.Lock()  # sync routes run in a thread pool
 
 
-def rate_limit(p: Principal = Depends(get_principal)) -> Principal:
+def rate_limit(p: Principal = Depends(get_principal)) -> Principal:  # used by backend/app/routes.py (ask, ask_stream)
     """FastAPI dependency: at most RATE_LIMIT_PER_MINUTE questions per user per minute (sliding window), else 429.
 
     Questions are the expensive calls (LLM + retrieval) and the ones an attacker repeats when probing for
@@ -194,7 +206,7 @@ def rate_limit(p: Principal = Depends(get_principal)) -> Principal:
     return p  # allowed
 
 
-def reset_rate_limits() -> None:
+def reset_rate_limits() -> None:  # tested in backend/conftest.py
     """Forget every window (tests)."""
     with _CALLS_LOCK:  # one writer
         _CALLS.clear()  # empty

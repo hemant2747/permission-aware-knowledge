@@ -13,7 +13,7 @@ import { groupList, sensitivityName } from "@/lib/format"; // wording
 import type { Me } from "@/lib/types"; // the signed-in user
 import { ClearanceTicks } from "./Marks"; // clearance meter
 
-export default function ScopeLine({ user }: { user: Me }) {
+export default function ScopeLine({ user }: { user: Me }) {  // used by components/AskDesk.tsx, components/DocumentRegister.tsx
   return (
     <div className="scope" aria-label="Your access">
       <span className="scope-who">

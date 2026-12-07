@@ -16,20 +16,20 @@
  */
 import { errorText, useApi } from "@/lib/useApi"; // data loading
 
-interface Ready {
+interface Ready {  // used here by SystemStatus
   ready: boolean; // backend's overall verdict
   backend: Record<string, string | boolean>; // backend settings summary
   agent: { ready?: boolean; checks?: Record<string, unknown>; config?: Record<string, unknown>; error?: string }; // agent view
   agent_status: number; // agent HTTP status (0 = unreachable)
 }
 
-interface Metrics {
+interface Metrics {  // used here by SystemStatus
   backend: { counters: Record<string, number> }; // per-status counts
   agent: { latency: Record<string, { count: number; p50_ms: number; p95_ms: number; max_ms: number }>; counters: Record<string, number> };
 }
 
 /** "k1.acl_recheck" -> "ACL re-check", "k1.retrieve_source" -> "Retrieve source". */
-function stepName(span: string): string {
+function stepName(span: string): string {  // used here by SystemStatus
   const names: Record<string, string> = { acl_recheck: "ACL re-check", deny_probe: "Denial probe", graph_context: "Graph context" };
   const key = span.replace(/^k1\./, ""); // drop the prefix
   const words = names[key] ?? key.replace(/_/g, " "); // readable
@@ -37,7 +37,7 @@ function stepName(span: string): string {
 }
 
 /** key/value list for a settings object. */
-function KV({ data }: { data: Record<string, unknown> | undefined }) {
+function KV({ data }: { data: Record<string, unknown> | undefined }) {  // used here by SystemStatus
   if (!data) return null; // nothing to show
   return (
     <dl className="kv">
@@ -51,7 +51,7 @@ function KV({ data }: { data: Record<string, unknown> | undefined }) {
   );
 }
 
-export default function SystemStatus() {
+export default function SystemStatus() {  // used by app/system/page.tsx
   // 503 = the agent is not ready yet; the body still explains why, so accept it
   const status = useApi<Ready>("/ready", { auth: false, acceptStatus: [503] }); // readiness of both services
   const metricsQ = useApi<Metrics>("/metrics"); // needs a token; fails while the agent is down

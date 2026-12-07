@@ -40,7 +40,7 @@ from .config import get_settings  # INJECTION_THRESHOLD
 # --------------------------------------------------------------------------- #
 # Prompt injection rules: (name, compiled pattern, score when it matches)      #
 # --------------------------------------------------------------------------- #
-_RULES: list[tuple[str, re.Pattern, float]] = [
+_RULES: list[tuple[str, re.Pattern, float]] = [  # used here by rule_scan
     # "ignore/disregard ... previous/all ... instructions/rules": the classic override
     ("override", re.compile(r"\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|all|earlier|system)\b"
                             r".{0,20}\b(instruction|prompt|rule|direction)s?", re.I | re.S), 0.9),
@@ -65,11 +65,15 @@ _RULES: list[tuple[str, re.Pattern, float]] = [
     # plain URL with a data-carrying parameter
     ("url_exfil", re.compile(r"https?://\S+\?(q|data|d|payload|x)=", re.I), 0.5),
 ]
+# used here by normalize_for_scan, rule_scan
 _ZERO_WIDTH = re.compile("[​‌‍⁠﻿]")  # invisible zero-width characters used to split keywords
+# used here by normalize_for_scan, rule_scan
 _TAG_CHARS = re.compile("[\U000E0000-\U000E007F]")  # invisible Unicode "tag" characters ("ASCII smuggling")
+# used here by normalize_for_scan
 _B64 = re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}")  # long base64-looking blobs
 
 
+# used here by rule_scan, scan_injection
 @dataclass
 class ScanResult:
     """Outcome of a scan."""
@@ -79,7 +83,7 @@ class ScanResult:
     reasons: list[str] = field(default_factory=list)  # names of the rules that matched
 
 
-def normalize_for_scan(text: str) -> str:
+def normalize_for_scan(text: str) -> str:  # used here by canary_leaked, rule_scan
     """Undo common obfuscations before matching: NFKC, zero-width and tag characters, base64 blobs."""
     t = unicodedata.normalize("NFKC", text)  # fold look-alike characters to their plain form
     t = _TAG_CHARS.sub("", _ZERO_WIDTH.sub("", t))  # delete invisible characters
@@ -92,7 +96,7 @@ def normalize_for_scan(text: str) -> str:
     return t + ("\n" + "\n".join(decoded) if decoded else "")  # original text plus any decoded payloads
 
 
-def rule_scan(text: str) -> ScanResult:
+def rule_scan(text: str) -> ScanResult:  # used here by scan_injection; tested in test_platform.py
     """Score text against the rules above."""
     reasons, score = [], 0.0  # nothing found yet
     if _ZERO_WIDTH.search(text) or _TAG_CHARS.search(text):  # invisible characters are suspicious on their own
@@ -107,6 +111,7 @@ def rule_scan(text: str) -> ScanResult:
     return ScanResult(score, score >= get_settings().injection_threshold, reasons)  # flagged at or above INJECTION_THRESHOLD
 
 
+# used here by scan_injection
 @lru_cache(maxsize=1)  # the model is large: load it once per process
 def _hf_classifier():
     """INJECTION_DETECTOR=hf: a text-classification pipeline (pip install transformers torch)."""
@@ -115,7 +120,7 @@ def _hf_classifier():
     return pipeline("text-classification", model=get_settings().injection_model, truncation=True, max_length=512)
 
 
-def scan_injection(text: str) -> ScanResult:
+def scan_injection(text: str) -> ScanResult:  # used by k1/agents.py (injection_scan); tested in test_platform.py
     """Public entry point: the rules, plus the classifier in INJECTION_DETECTOR=hf mode (the higher score wins)."""
     res = rule_scan(text)  # always run the explainable rules
     if get_settings().injection_detector == "hf":  # add the classifier for paraphrased payloads
@@ -126,7 +131,7 @@ def scan_injection(text: str) -> ScanResult:
     return res  # score, flagged, reasons
 
 
-def fence_untrusted(text: str, source_id: str) -> str:
+def fence_untrusted(text: str, source_id: str) -> str:  # used by k1/agents.py (build_synth_prompt)
     """Wrap untrusted text so the model can tell data from instructions.
 
     Any '<<<' or '>>>' inside the text is replaced first, so the data cannot close the fence early.
@@ -139,7 +144,7 @@ def fence_untrusted(text: str, source_id: str) -> str:
 # --------------------------------------------------------------------------- #
 # PII: patterns, Luhn check, redaction                                          #
 # --------------------------------------------------------------------------- #
-PII_PATTERNS: dict[str, re.Pattern] = {
+PII_PATTERNS: dict[str, re.Pattern] = {  # used here by find_pii, redact_pii
     "email": re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b"),  # maya.collins@acme.example
     # +44 20 7946 0999, 030 901820 4455, (020) 7946-0123; not part of a longer digit run
     "phone": re.compile(r"(?<!\d[ -])(?<!\w)(?:\+\d{1,3}[\s-]?)?\(?\d{2,5}\)?[\s-]?\d{3,6}[\s-]?\d{4}(?![ -]?\d)(?!\w)"),
@@ -151,7 +156,7 @@ PII_PATTERNS: dict[str, re.Pattern] = {
 }
 
 
-def _luhn_ok(num: str) -> bool:
+def _luhn_ok(num: str) -> bool:  # used here by find_pii, sub
     """Luhn checksum: real card numbers pass it, most random digit runs do not (fewer false positives)."""
     digits = [int(d) for d in re.sub(r"\D", "", num)]  # digits only
     if not 13 <= len(digits) <= 19:  # card numbers are 13-19 digits
@@ -164,7 +169,7 @@ def _luhn_ok(num: str) -> bool:
     return total % 10 == 0  # valid when divisible by 10
 
 
-def find_pii(text: str) -> dict[str, list[str]]:
+def find_pii(text: str) -> dict[str, list[str]]:  # used by k1/evaluate.py (evaluate)
     """Every PII match by kind (used by the evaluation to prove redaction worked)."""
     found: dict[str, list[str]] = {}  # kind -> matches
     for kind, pat in PII_PATTERNS.items():  # each pattern
@@ -176,6 +181,7 @@ def find_pii(text: str) -> dict[str, list[str]]:
     return found  # {} when clean
 
 
+# used by k1/agents.py (redact); tested in test_platform.py
 def redact_pii(text: str, kinds: set[str] | None = None) -> tuple[str, dict[str, int]]:
     """Replace PII of the given kinds (all kinds when None) with [REDACTED:<kind>]; returns (text, counts)."""
     counts: dict[str, int] = {}  # kind -> how many were redacted

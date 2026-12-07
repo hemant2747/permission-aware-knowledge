@@ -24,11 +24,13 @@ from __future__ import annotations  # postponed annotations
 import logging  # standard logging
 import logging.config  # dictConfig
 
+# used here by  and at module level
 SERVICE = "agent"  # tag shown in every line; the backend uses [backend], the frontend [frontend]
+# used here by log_config
 FORMAT = f"%(asctime)s %(levelname)-5s [{SERVICE}] %(name)s: %(message)s"  # timestamp, level, service, logger, text
 
 
-def log_config(level: str = "INFO") -> dict:
+def log_config(level: str = "INFO") -> dict:  # used here by setup_logging
     """dictConfig shared by our loggers and uvicorn's (uvicorn, uvicorn.error; access log is off - we log requests)."""
     return {
         "version": 1,  # dictConfig schema version (always 1)
@@ -46,7 +48,7 @@ def log_config(level: str = "INFO") -> dict:
     }
 
 
-def setup_logging(level: str = "INFO") -> dict:
+def setup_logging(level: str = "INFO") -> dict:  # used by agent_api/__main__.py (main); agent_api/main.py (create_app)
     """Apply the configuration to this process and return it (for uvicorn.run(log_config=...))."""
     cfg = log_config(level)  # build the dict
     logging.config.dictConfig(cfg)  # apply it now, so log lines before uvicorn starts are formatted too

@@ -31,10 +31,13 @@ from fastapi import Header, HTTPException  # header extraction, errors
 
 from core.config import get_settings  # the shared secret
 
+# used here by require_service_token
 log = logging.getLogger("security")  # logger "security"
+# used here by require_service_token
 _warned = False  # log the "no token" warning only once
 
 
+# used by agent_api/main.py (create_app, metrics); agent_api/routes.py
 def require_service_token(x_service_token: str | None = Header(default=None)) -> None:
     """Allow the request only if X-Service-Token matches AGENT_SERVICE_TOKEN."""
     global _warned  # module-level flag

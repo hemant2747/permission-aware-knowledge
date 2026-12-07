@@ -45,14 +45,18 @@ import re  # embedding-model name patterns
 import sys  # arguments
 import urllib.request  # HTTP client
 
+# used here by main
 PREFERRED_CHAT = ["qwen3", "qwen2.5", "llama3.1", "llama3.2", "llama3", "mistral-nemo", "mistral", "gemma3", "gemma2",
                   "phi4", "phi3", "granite3", "deepseek-r1"]  # good instruction followers first (prefix match)
+# used here by main
 PREFERRED_EMBED = ["nomic-embed-text", "mxbai-embed-large", "snowflake-arctic-embed", "bge-m3", "all-minilm"]  # best first
+# used here by is_embedding
 EMBED_NAME = re.compile(r"embed|bge|minilm|e5-|gte-|arctic|paraphrase", re.I)  # names of embedding-only models
+# used here by pick
 SPECIALIST = re.compile(r"coder|code|math|vision|llava|guard|sql", re.I)  # tuned for other jobs: last resort for answers
 
 
-def call(url: str, path: str, body: dict | None = None, timeout: float = 10) -> dict:
+def call(url: str, path: str, body: dict | None = None, timeout: float = 10) -> dict:  # used here by is_embedding, main
     """GET (no body) or POST JSON to the Ollama API; returns the parsed JSON."""
     data = json.dumps(body).encode() if body is not None else None  # POST body
     req = urllib.request.Request(url + path, data=data, headers={"Content-Type": "application/json"})  # request
@@ -60,12 +64,12 @@ def call(url: str, path: str, body: dict | None = None, timeout: float = 10) -> 
         return json.loads(r.read() or b"{}")  # parsed body
 
 
-def base(name: str) -> str:
+def base(name: str) -> str:  # used here by installed, main, pick
     """'nomic-embed-text:latest' -> 'nomic-embed-text' (Ollama adds :latest when no tag is given)."""
     return name[:-7] if name.endswith(":latest") else name  # strip the default tag
 
 
-def installed(name: str, names: list[str]) -> str | None:
+def installed(name: str, names: list[str]) -> str | None:  # used here by main
     """The installed name matching a configured name (with or without ':latest'), or None."""
     for n in names:  # installed models
         if n == name or base(n) == base(name):  # same model
@@ -73,7 +77,7 @@ def installed(name: str, names: list[str]) -> str | None:
     return None  # not installed
 
 
-def is_embedding(url: str, name: str) -> bool:
+def is_embedding(url: str, name: str) -> bool:  # used here by main
     """True for embedding-only models: Ollama's /api/show capabilities when available, else the name."""
     try:  # older Ollama may not have /api/show
         caps = call(url, "/api/show", {"model": name}).get("capabilities")  # e.g. ["completion", "tools"] or ["embedding"]
@@ -84,7 +88,7 @@ def is_embedding(url: str, name: str) -> bool:
     return bool(EMBED_NAME.search(name))  # name heuristics
 
 
-def pick(candidates: list[str], preferred: list[str]) -> str | None:
+def pick(candidates: list[str], preferred: list[str]) -> str | None:  # used here by main
     """Best installed model: general-purpose ones first (preference list, then any), specialists (coder...) last."""
     general = [c for c in candidates if not SPECIALIST.search(c)]  # instruction-following models
     for group in (general, candidates):  # general models first; a coder model only if nothing else is installed
@@ -97,6 +101,7 @@ def pick(candidates: list[str], preferred: list[str]) -> str | None:
     return None  # nothing installed
 
 
+# used here by  and at module level
 def main(argv: list[str]) -> int:  # entry point; always exit code 0
     url, llm_provider, llm_model, emb_provider, emb_model, emb_dim = argv[:6]  # from .env (via the start script)
     small = argv[6] if len(argv) > 6 else ""  # LLM_MODEL_SMALL (optional)

@@ -31,10 +31,11 @@ import shutil  # delete the temporary folder
 import tempfile  # throw-away vector folder
 import time  # index timing
 
+# used here by _sweep
 STRATEGIES = ["fixed", "recursive", "markdown", "sentence_window", "semantic", "parent_child"]  # core/chunking.py
 
 
-def main() -> None:
+def main() -> None:  # used here by  and at module level
     """Index once per strategy and score retrieval."""
     ap = argparse.ArgumentParser(description="Chunking strategy sweep")  # parser
     ap.add_argument("--k", type=int, default=0, help="chunks per question (default RETRIEVAL_TOP_K)")  # budget
@@ -49,7 +50,7 @@ def main() -> None:
         shutil.rmtree(tmp, ignore_errors=True)  # throw-away collections
 
 
-def _sweep(k_arg: int) -> None:
+def _sweep(k_arg: int) -> None:  # used here by main
     """Index once per strategy and print one row each."""
 
     from core import reset_all  # apply the environment changes

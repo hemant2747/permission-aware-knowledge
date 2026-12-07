@@ -42,18 +42,21 @@ from fastapi import HTTPException  # errors for the routes
 
 from .config import get_settings  # agent URL, token, timeout
 
+# used here by _raise_for, call, open_stream, relay
 log = logging.getLogger("agent_client")  # logger "agent_client"
+# used here by _get_client, close, use_transport
 _client: httpx.AsyncClient | None = None  # shared client (created on first call)
+# used here by _get_client, use_transport
 _transport: httpx.AsyncBaseTransport | None = None  # None = real network; tests set an ASGI transport
 
 
-def use_transport(transport: httpx.AsyncBaseTransport | None) -> None:
+def use_transport(transport: httpx.AsyncBaseTransport | None) -> None:  # tested in backend/conftest.py, backend/test_api.py
     """Route agent calls through `transport` (tests) or back to the network (None)."""
     global _transport, _client  # module-level state
     _transport, _client = transport, None  # the next call builds a client with it
 
 
-def _get_client() -> httpx.AsyncClient:
+def _get_client() -> httpx.AsyncClient:  # used here by call, open_stream, probe
     """The shared client, created with the current settings."""
     global _client  # module-level singleton
     if _client is None:  # first call (or after use_transport)
@@ -63,7 +66,7 @@ def _get_client() -> httpx.AsyncClient:
     return _client  # shared client
 
 
-async def close() -> None:
+async def close() -> None:  # used by backend/app/main.py (lifespan)
     """Close the shared client (app shutdown)."""
     global _client  # module-level singleton
     if _client is not None:  # only if it was created
@@ -71,7 +74,7 @@ async def close() -> None:
         _client = None  # rebuilt on next use
 
 
-def _raise_for(r: httpx.Response, rid: str, method: str, path: str, body: bytes) -> None:
+def _raise_for(r: httpx.Response, rid: str, method: str, path: str, body: bytes) -> None:  # used here by call, open_stream
     """Translate an agent error status into the HTTPException the backend's caller should see."""
     if r.status_code >= 500:  # the agent failed; its log has the trace (same rid)
         log.error("rid=%s agent error %s %s -> %s", rid, method, path, r.status_code)  # note it
@@ -88,6 +91,8 @@ def _raise_for(r: httpx.Response, rid: str, method: str, path: str, body: bytes)
     raise HTTPException(r.status_code, detail)  # 404, 409, 422 ...
 
 
+# used by backend/app/main.py (metrics); backend/app/routes.py (admin_cache_clear, admin_eval_start, admin_eval_status); tested in
+#   backend/test_api.py
 async def call(method: str, path: str, rid: str, **kw) -> dict:
     """Call the agent service and return its JSON, or raise an HTTPException the frontend can show."""
     try:  # network errors become 503/504
@@ -103,7 +108,7 @@ async def call(method: str, path: str, rid: str, **kw) -> dict:
     return r.json()  # success
 
 
-async def open_stream(method: str, path: str, rid: str, **kw) -> httpx.Response:
+async def open_stream(method: str, path: str, rid: str, **kw) -> httpx.Response:  # used by backend/app/routes.py (ask_stream)
     """Start a streaming call; the status is checked before the caller starts its own response."""
     client = _get_client()  # shared client
     req = client.build_request(method, path, headers={"x-request-id": rid}, **kw)  # the request
@@ -122,7 +127,7 @@ async def open_stream(method: str, path: str, rid: str, **kw) -> httpx.Response:
     return r  # open stream
 
 
-async def relay(r: httpx.Response, rid: str) -> AsyncIterator[bytes]:
+async def relay(r: httpx.Response, rid: str) -> AsyncIterator[bytes]:  # used by backend/app/routes.py (ask_stream)
     """Forward the agent's SSE bytes as they arrive; always close the agent response."""
     try:  # the agent may die or time out mid-stream
         async for chunk in r.aiter_raw():  # bytes as the agent flushes them
@@ -134,7 +139,7 @@ async def relay(r: httpx.Response, rid: str) -> AsyncIterator[bytes]:
         await r.aclose()  # release the connection
 
 
-async def probe(path: str) -> tuple[int, dict]:
+async def probe(path: str) -> tuple[int, dict]:  # used by backend/app/main.py (ready)
     """GET an agent path without raising (status 0 = unreachable)."""
     try:  # readiness must not fail the request
         r = await _get_client().get(path)  # e.g. /ready

@@ -12,7 +12,7 @@ import SystemStatus from "@/components/SystemStatus"; // service panels
 
 export const metadata: Metadata = { title: "System" }; // tab title
 
-export default function SystemPage() {
+export default function SystemPage() {  // Next.js renders it for /system
   return (
     <Protected>
       <SystemStatus />

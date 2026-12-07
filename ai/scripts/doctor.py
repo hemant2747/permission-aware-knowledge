@@ -29,7 +29,7 @@ import time  # per-check duration
 from core.config import get_settings  # configuration summary
 
 
-def check(name: str, fn) -> bool:
+def check(name: str, fn) -> bool:  # used here by main
     """Run one check, print OK with its detail or FAIL with the error, and return success."""
     t0 = time.perf_counter()  # start timer
     try:  # the check may raise
@@ -41,6 +41,7 @@ def check(name: str, fn) -> bool:
         return False  # failed
 
 
+# used here by  and at module level
 def main() -> int:  # entry point; returns the exit code
     s = get_settings()  # fails here with a clear message if .env is invalid (e.g. missing API key)
     print("Configuration:")  # section header

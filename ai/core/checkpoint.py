@@ -30,13 +30,17 @@ from pathlib import Path  # the SQLite file
 
 from .config import get_settings  # CHECKPOINTER, DATA_DIR, MONGO_URI, MONGO_DB
 
+# used here by _build
 log = logging.getLogger(__name__)  # logger "core.checkpoint"
+# used here by get_checkpointer, reset_checkpointer, sqlite_file
 _SAVER = None  # the cached saver for this process
+# used here by _build, reset_checkpointer, sqlite_file
 _SQLITE_FILE: Path | None = None  # data/checkpoints.sqlite while the cached saver is the SQLite one
+# used here by get_checkpointer, reset_checkpointer
 _LOCK = threading.Lock()  # the agent service's response threads may all ask for the saver at the same moment
 
 
-def get_checkpointer():
+def get_checkpointer():  # used by core/bootstrap.py (heal); k1/graph.py (get_graph); tested in test_platform.py
     """Return the configured checkpointer (built once per process, thread-safe)."""
     global _SAVER  # we assign the module-level cache below
     if _SAVER is not None:  # already built: reuse it (one connection per process)
@@ -48,7 +52,7 @@ def get_checkpointer():
     return _SAVER  # the saver in use
 
 
-def _build():
+def _build():  # used here by get_checkpointer
     """Create the saver for CHECKPOINTER (called once, under _LOCK)."""
     global _SQLITE_FILE  # remembered for sqlite_file()
     s = get_settings()  # read CHECKPOINTER and connection settings
@@ -78,12 +82,12 @@ def _build():
     return saver  # cached by get_checkpointer()
 
 
-def sqlite_file() -> Path | None:
+def sqlite_file() -> Path | None:  # used by core/bootstrap.py (heal, missing); tested in test_platform.py
     """The SQLite file the saver in use writes to, or None (in-memory / MongoDB saver, or none built yet)."""
     return _SQLITE_FILE if _SAVER is not None else None  # only meaningful while a SQLite saver is cached
 
 
-def reset_checkpointer() -> None:
+def reset_checkpointer() -> None:  # used by core/bootstrap.py (heal)
     """Forget the cached saver (core.reset_all(); the restart test; core/bootstrap.py after checkpoints.sqlite was
     deleted). A response still running keeps the old saver until it finishes; the next one gets a new saver."""
     global _SAVER, _SQLITE_FILE  # assign the module variables

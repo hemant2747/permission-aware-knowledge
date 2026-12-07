@@ -34,7 +34,9 @@ import pytest  # noqa: E402  fixtures
 from fastapi import FastAPI, Header, HTTPException, Request  # noqa: E402  the fake agent
 from fastapi.responses import StreamingResponse  # noqa: E402  SSE from the fake agent
 
+# used here by _eval_start, _record, fake_agent
 CALLS: list[dict] = []  # every request the fake agent received
+# used here by _ask, _ask_stream, _boom and at module level
 FAKE_AGENT = FastAPI()  # stands in for the agent service (ai/agent_api)
 
 
@@ -47,13 +49,13 @@ async def _record(request: Request, call_next):
     return await call_next(request)  # handle it
 
 
-def _auth(token: str | None) -> None:
+def _auth(token: str | None) -> None:  # used here by _ask, _ask_stream, _clear, _document
     """The real agent rejects calls without the shared secret; so does the fake."""
     if token != "test-service-token":  # wrong or missing
         raise HTTPException(401, "invalid or missing X-Service-Token")  # same as agent_api/security.py
 
 
-def _answer(body: dict) -> dict:
+def _answer(body: dict) -> dict:  # used here by _ask, gen
     """Like the real agent: the finance leadership sees the Falcon number, everyone else gets the refusal."""
     user = body["user"]  # identity sent by the backend
     allowed = "finance-leadership" in user["groups"] and user["clearance"] >= 3  # fin-004's ACL
@@ -65,6 +67,7 @@ def _answer(body: dict) -> dict:
             "refused": True, "citations": [], "cached": False, "audit_hash": "g" * 64, "timings": {}}  # refusal
 
 
+# route POST /v1/ask, called by backend/app/routes.py, tested in backend/tests/test_api.py, tests/test_agent_api.py
 @FAKE_AGENT.post("/v1/ask")
 async def _ask(request: Request, x_service_token: str | None = Header(None)):
     """Answer depending on the identity the backend sent."""
@@ -72,6 +75,7 @@ async def _ask(request: Request, x_service_token: str | None = Header(None)):
     return _answer(await request.json())  # cited answer or refusal
 
 
+# route POST /v1/ask/stream, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.post("/v1/ask/stream")
 async def _ask_stream(request: Request, x_service_token: str | None = Header(None)):
     """Two step events, then the answer (Server-Sent Events)."""
@@ -86,6 +90,7 @@ async def _ask_stream(request: Request, x_service_token: str | None = Header(Non
     return StreamingResponse(gen(), media_type="text/event-stream")  # SSE
 
 
+# route POST /v1/documents, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.post("/v1/documents")
 async def _documents(request: Request, x_service_token: str | None = Header(None)):
     """The caller's documents."""
@@ -95,6 +100,7 @@ async def _documents(request: Request, x_service_token: str | None = Header(None
     return {"documents": docs, "count": len(docs)}  # list
 
 
+# route POST /v1/documents/{doc_id}, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.post("/v1/documents/{doc_id}")
 async def _document(doc_id: str, request: Request, x_service_token: str | None = Header(None)):
     """404 when missing or not allowed (same answer)."""
@@ -105,6 +111,7 @@ async def _document(doc_id: str, request: Request, x_service_token: str | None =
     raise HTTPException(404, "document not found")  # missing or hidden
 
 
+# route GET /v1/admin/stats, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.get("/v1/admin/stats")
 async def _stats(x_service_token: str | None = Header(None)):
     """Admin statistics."""
@@ -112,6 +119,7 @@ async def _stats(x_service_token: str | None = Header(None)):
     return {"index": {"chunks": 39}, "safety": {"post_filter_denials": 0}}  # summary
 
 
+# route GET /v1/admin/audit/verify, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.get("/v1/admin/audit/verify")
 async def _verify(x_service_token: str | None = Header(None)):
     """Audit chain check."""
@@ -119,6 +127,7 @@ async def _verify(x_service_token: str | None = Header(None)):
     return {"chain_ok": True, "first_bad_seq": None, "entries": 3}  # intact
 
 
+# route GET /v1/admin/audit/recent, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.get("/v1/admin/audit/recent")
 async def _recent(n: int = 20, x_service_token: str | None = Header(None)):
     """Newest audit entries."""
@@ -126,6 +135,7 @@ async def _recent(n: int = 20, x_service_token: str | None = Header(None)):
     return {"entries": [{"seq": i} for i in range(n, 0, -1)]}  # newest first
 
 
+# route POST /v1/admin/ingest, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.post("/v1/admin/ingest")
 async def _ingest(request: Request, x_service_token: str | None = Header(None)):
     """Re-index (echo the force flag)."""
@@ -133,6 +143,7 @@ async def _ingest(request: Request, x_service_token: str | None = Header(None)):
     return {"stats": {"force": (await request.json())["force"]}, "index_version": 2}  # summary
 
 
+# route POST /v1/admin/cache/clear, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.post("/v1/admin/cache/clear")
 async def _clear(x_service_token: str | None = Header(None)):
     """Empty the cache."""
@@ -140,6 +151,7 @@ async def _clear(x_service_token: str | None = Header(None)):
     return {"cleared": 1}  # count
 
 
+# route POST /v1/admin/eval, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.post("/v1/admin/eval", status_code=202)
 async def _eval_start(x_service_token: str | None = Header(None)):
     """Start an evaluation; a second start while running -> 409."""
@@ -149,6 +161,7 @@ async def _eval_start(x_service_token: str | None = Header(None)):
     return {"started": True}  # accepted
 
 
+# route GET /v1/admin/eval, called by backend/app/routes.py, tested in tests/test_agent_api.py
 @FAKE_AGENT.get("/v1/admin/eval")
 async def _eval_status(x_service_token: str | None = Header(None)):
     """Evaluation status."""
@@ -156,18 +169,23 @@ async def _eval_status(x_service_token: str | None = Header(None)):
     return {"running": False, "report": {"gates": {"passed": True}}}  # finished
 
 
+# route GET /v1/boom, tested in backend/tests/test_api.py
 @FAKE_AGENT.get("/v1/boom")
 async def _boom():
     """Simulate an agent crash."""
     raise HTTPException(500, "boom")  # 5xx from the agent
 
 
+# route GET /ready, called by agent_api/main.py, backend/app/main.py, components/SystemStatus.tsx, tested in
+#   backend/tests/test_api.py, e2e/recreate.py, e2e/smoke.py
 @FAKE_AGENT.get("/ready")
 async def _ready():
     """The agent is ready."""
     return {"ready": True, "checks": {"kb_chunks": 39}}  # readiness
 
 
+# route GET /metrics, called by agent_api/main.py, backend/app/main.py, components/SystemStatus.tsx, tested in
+#   tests/test_agent_api.py
 @FAKE_AGENT.get("/metrics")
 async def _metrics(x_service_token: str | None = Header(None)):
     """Agent metrics."""

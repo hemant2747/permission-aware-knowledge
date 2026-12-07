@@ -48,10 +48,13 @@ from .bootstrap import ensure_data  # backend/data/ from backend/seed/
 from .config import get_settings  # settings
 from .logs import setup_logging  # log format
 
+# used here by lifespan, request_context
 log = logging.getLogger("api")  # logger "api"
+# used here by metrics, request_context
 COUNTERS: Counter = Counter()  # http.<status> counts for /metrics
 
 
+# used here by create_app
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Start-up and shutdown hooks (including the background check of backend/data/)."""
@@ -66,7 +69,7 @@ async def lifespan(app: FastAPI):
     await agent_client.close()  # release pooled connections
 
 
-def create_app() -> FastAPI:
+def create_app() -> FastAPI:  # used here by  and at module level
     """Application factory: build and configure the backend."""
     s = get_settings()  # current configuration
     setup_logging(s.log_level)  # same format as uvicorn's lines
@@ -140,4 +143,5 @@ def create_app() -> FastAPI:
     return app  # configured app
 
 
+# used here by create_app, dev_token, health, list_dev_users; tested in backend/test_api.py
 app = create_app()  # module-level app object ("app.main:app")

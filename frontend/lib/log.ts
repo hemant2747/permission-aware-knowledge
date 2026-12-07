@@ -10,10 +10,11 @@
  * Used by : app/api/[...path]/route.ts (one line per proxied call), instrumentation.ts (start-up, errors).
  * Note    : server-only (never imported by "use client" files).
  */
+// used here by write
 type Level = "INFO" | "WARN" | "ERROR"; // levels used here (Python prints WARNING as "WARNI" with %-5s; WARN is close)
 
 /** Local time as "YYYY-MM-DD HH:MM:SS,mmm" - the format Python's logging uses for %(asctime)s. */
-function stamp(d = new Date()): string {
+function stamp(d = new Date()): string {  // used here by write
   const p = (n: number, w = 2) => String(n).padStart(w, "0"); // zero padding
   return (
     `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` + // date
@@ -22,13 +23,13 @@ function stamp(d = new Date()): string {
 }
 
 /** Write one line: timestamp, level padded to 5, [frontend], logger name, message. */
-function write(level: Level, logger: string, message: string): void {
+function write(level: Level, logger: string, message: string): void {  // used here by log
   const line = `${stamp()} ${level.padEnd(5)} [frontend] ${logger}: ${message}`; // same shape as Python's FORMAT
   if (level === "ERROR") console.error(line); // stderr
   else console.log(line); // stdout
 }
 
-export const log = {
+export const log = {  // used by app/api/[...path]/route.ts, instrumentation.ts; used here by write
   info: (logger: string, message: string) => write("INFO", logger, message), // normal events
   warn: (logger: string, message: string) => write("WARN", logger, message), // degraded but working
   error: (logger: string, message: string) => write("ERROR", logger, message), // failures

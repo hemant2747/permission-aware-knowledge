@@ -35,11 +35,13 @@ from typing import Literal  # allowed values
 from pydantic import field_validator, model_validator  # value hooks
 from pydantic_settings import BaseSettings, SettingsConfigDict  # env vars + .env loader
 
+# used by backend/app/bootstrap.py (heal); used here by Settings, Settings._anchor and at module level
 ROOT = Path(__file__).resolve().parent.parent  # the backend/ service folder (app/config.py -> app -> backend)
+# used here by Settings
 REPO_ROOT = ROOT.parent  # the repository root, where the shared .env lives
 
 
-class Settings(BaseSettings):
+class Settings(BaseSettings):  # used here by get_settings
     """Backend settings. Each field maps to an UPPER_CASE environment variable."""
 
     # shared repo .env first, then an optional backend/.env that overrides it; unknown variables are ignored
@@ -71,12 +73,14 @@ class Settings(BaseSettings):
     folder_check_seconds: float = 5.0
     group_map_file: Path = ROOT / "data" / "group_map.json"  # optional Entra group GUID -> name mapping
 
+    # run by pydantic every time Settings is built
     @field_validator("users_file", "group_map_file")  # after the value is read
     @classmethod
     def _anchor(cls, v: Path) -> Path:
         """Relative paths are relative to backend/, whatever the working directory."""
         return v if v.is_absolute() else ROOT / v  # absolute kept, relative anchored
 
+    # run by pydantic every time Settings is built
     @model_validator(mode="after")  # once all fields are loaded
     def _check(self) -> "Settings":
         """Fail fast on unsafe or incomplete combinations."""
@@ -88,17 +92,23 @@ class Settings(BaseSettings):
             raise ValueError("AGENT_SERVICE_TOKEN must be set (16+ characters) outside ENV=local")  # stop at start-up
         return self  # validated settings
 
+    # used by backend/app/main.py (create_app)
     @property
     def cors_list(self) -> list[str]:
         """CORS_ORIGINS as a list."""
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]  # trimmed, empty dropped
 
+    # used by agent_api/main.py (create_app, ready); agent_api/routes.py (admin_stats); backend/app/main.py (lifespan, ready);
+    #   k1/evaluate.py (evaluate); scripts/demo.py (main); scripts/doctor.py (main); tested in test_platform.py
     def describe(self) -> dict:
         """Safe summary for /ready (never secrets)."""
         return {"env": self.env, "auth_mode": self.auth_mode, "agent_url": self.agent_url,  # where requests go
                 "service_token_set": bool(self.agent_service_token)}  # whether the shared secret is configured
 
 
+# used by backend/app/__main__.py (main); backend/app/agent_client.py (_get_client); backend/app/auth.py (_decode, _dev_users,
+#   _group_map); backend/app/bootstrap.py (_targets, ensure_data, heal); backend/app/main.py (create_app, lifespan); tested in
+#   backend/conftest.py, backend/test_api.py
 @lru_cache(maxsize=1)  # one Settings object per process (tests clear it)
 def get_settings() -> Settings:
     """The one way the backend reads configuration."""

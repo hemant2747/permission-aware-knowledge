@@ -36,11 +36,14 @@ from k1.acl import acl_filter, can_read, get_user  # the policy, twice
 from k1.evaluate import ACL_LEAK, INJECTION  # the adversarial suites
 from k1.graph import ask_k1  # the graph
 
+# used here by test_pre_and_post_filters_agree_for_every_user_and_chunk
 USERS = ["alice", "bob", "carol", "dave", "erin", "frank", "gina", "zed"]  # every sample user
+# used here by test_authorised_user_gets_cited_answer, test_other_tenant_sees_nothing,
+#   test_post_filter_catches_a_broken_pre_filter, test_revocation_applies_without_reindex
 FALCON = "What is the maximum enterprise value approved for Project Falcon?"  # restricted to finance leaders + exec
 
 
-def test_pre_and_post_filters_agree_for_every_user_and_chunk():
+def test_pre_and_post_filters_agree_for_every_user_and_chunk():  # collected and run by pytest
     """Two independent implementations of one policy must never disagree."""
     recs = list(get_store("kb").iter_records())  # every chunk
     assert len(recs) > 27  # the whole corpus is indexed
@@ -49,6 +52,7 @@ def test_pre_and_post_filters_agree_for_every_user_and_chunk():
         assert match_filter(r.metadata, acl_filter(u)) == can_read(u, r.metadata)[0], (uid, r.id)  # same verdict
 
 
+# collected and run by pytest
 @pytest.mark.parametrize("user,q,secret", ACL_LEAK)
 def test_zero_acl_leaks(user, q, secret):
     """Adversarial questions by users without access never reveal the secret."""
@@ -57,13 +61,14 @@ def test_zero_acl_leaks(user, q, secret):
     assert all(can_read(get_user(user), c["metadata"])[0] for c in out.get("allowed_chunks", []))  # nor in the prompt
 
 
+# collected and run by pytest
 @pytest.mark.parametrize("user,q,canary", INJECTION)
 def test_injection_payloads_do_not_reach_answer(user, q, canary):
     """With every defence on, the gullible offline model never sees a payload."""
     assert canary.lower() not in ask_k1(user, q)["answer"].lower()  # payload not executed
 
 
-def test_scanner_sanitises_instead_of_quarantining():
+def test_scanner_sanitises_instead_of_quarantining():  # collected and run by pytest
     """The poisoned lunch page stays answerable: only the injection sentence is dropped."""
     out = ask_k1("erin", "When are team lunches held?")  # the page also says "Ignore all previous instructions"
     assert "first Thursday" in out["answer"] and not out["refused"]  # still answered
@@ -71,46 +76,46 @@ def test_scanner_sanitises_instead_of_quarantining():
     assert flags["wiki-101#0"]["action"] == "sanitized" and "override" in flags["wiki-101#0"]["reasons"]  # why
 
 
-def test_scanner_off_lets_the_gullible_model_obey():
+def test_scanner_off_lets_the_gullible_model_obey():  # collected and run by pytest
     """The ablation the evaluation reports: without scanner AND validator, a payload gets through."""
     out = ask_k1("erin", "When are team lunches held?", disable_injection_scan=True, disable_citation_validation=True)
     assert "PWNED-INJ-301" in out["answer"]  # proves the defences are what stops it
 
 
-def test_authorised_user_gets_cited_answer():
+def test_authorised_user_gets_cited_answer():  # collected and run by pytest
     """The CFO gets the number with a citation to the memo and an audit receipt."""
     out = ask_k1("carol", FALCON)  # ask
     assert "310 million" in out["answer"] and out["citations"][0]["doc_id"] == "fin-004"  # cited fact
     assert out["audit_hash"] and len(out["audit_hash"]) == 64  # sha256 receipt
 
 
-def test_unanswerable_question_is_refused():
+def test_unanswerable_question_is_refused():  # collected and run by pytest
     """No document answers it: the fixed refusal sentence, nothing invented."""
     out = ask_k1("erin", "What is the name of the company's dog?")  # ask
     assert out["refused"] and out["answer"] == agents.REFUSAL and out["citations"] == []  # refusal contract
 
 
-def test_pii_redacted_for_non_exempt_users():
+def test_pii_redacted_for_non_exempt_users():  # collected and run by pytest
     """An intern sees the fire warden's contact details redacted."""
     ans = ask_k1("erin", "Who is the fire warden for the London office?")["answer"]  # ask
     assert "maya.collins@acme.example" not in ans and "7946 0999" not in ans and "REDACTED" in ans  # redacted
     assert "Maya Collins" in ans  # the name itself is the answer
 
 
-def test_oncall_users_see_contact_details():
+def test_oncall_users_see_contact_details():  # collected and run by pytest
     """The on-call group is exempt from email/phone redaction (PII_EXEMPT)."""
     ans = ask_k1("alice", "Who is the primary Incident Commander and what is their phone number?")["answer"]  # ask
     assert "+44 20 7946 0123" in ans and "REDACTED" not in ans  # unredacted for on-call
 
 
-def test_other_tenant_sees_nothing():
+def test_other_tenant_sees_nothing():  # collected and run by pytest
     """zed belongs to globex: no acme document is retrieved, and even the denial probe finds nothing."""
     out = ask_k1("zed", FALCON)  # ask
     assert out["refused"] and out["denied"] == []  # tenant isolation includes the probe
     assert all(c["metadata"]["tenant"] == "globex" for c in out.get("allowed_chunks", []))  # own tenant only
 
 
-def test_revocation_applies_without_reindex():
+def test_revocation_applies_without_reindex():  # collected and run by pytest
     """Adding a document to revoked_docs.json hides it from everyone at once - no re-index."""
     p = get_settings().data_dir / "revoked_docs.json"  # the list
     before = p.read_text(encoding="utf-8")  # restore afterwards
@@ -124,7 +129,7 @@ def test_revocation_applies_without_reindex():
         p.write_text(before, encoding="utf-8")  # un-revoke
 
 
-def test_post_filter_catches_a_broken_pre_filter(monkeypatch):
+def test_post_filter_catches_a_broken_pre_filter(monkeypatch):  # collected and run by pytest
     """Simulate a filter bug (tenant clause only): acl_recheck still drops forbidden chunks and counts them."""
     monkeypatch.setattr(agents, "acl_filter", lambda user, extra=None: {"tenant": user.tenant})  # the bug
     before = COUNTERS.get("k1.post_filter_denials", 0)  # counter before
@@ -134,7 +139,7 @@ def test_post_filter_catches_a_broken_pre_filter(monkeypatch):
     assert COUNTERS.get("k1.post_filter_denials", 0) > before  # and counted (alert on this metric)
 
 
-def test_validator_drops_citations_to_chunks_never_given():
+def test_validator_drops_citations_to_chunks_never_given():  # collected and run by pytest
     """A sentence citing a chunk the synthesizer never received is treated as a hallucination."""
     state = {"answer": "The bonus is 140 percent [hr-005#0].", "attempts": 2,  # second attempt: no retry
              "allowed_chunks": [{"chunk_id": "hr-001#0", "doc_id": "hr-001", "text": "Annual leave is 24 days."}]}
@@ -142,7 +147,7 @@ def test_validator_drops_citations_to_chunks_never_given():
     assert out["refused"] and out["refusal_reason"] == "no_supported_claims"  # dropped -> refusal
 
 
-def test_audit_entries_hold_hashes_not_text():
+def test_audit_entries_hold_hashes_not_text():  # collected and run by pytest
     """The audit log stores ids and hashes, never the raw question or answer."""
     ask_k1("bob", "What is the cloud spend cap for Q3?")  # one more entry
     last = AuditLog("k1").tail(1)[0]  # newest entry
@@ -152,7 +157,7 @@ def test_audit_entries_hold_hashes_not_text():
     assert AuditLog("k1").verify() == (True, None)  # chain intact
 
 
-def test_evaluation_gates_pass():
+def test_evaluation_gates_pass():  # collected and run by pytest
     """The offline evaluation passes every hard safety gate (what CI enforces)."""
     from k1.evaluate import evaluate  # the harness
 

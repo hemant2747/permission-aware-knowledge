@@ -19,9 +19,13 @@
 import type { NextRequest } from "next/server";
 import { log } from "@/lib/log"; // shared log format
 
+// used here by proxy
 const BACKEND_URL = (process.env.BACKEND_URL ?? "http://127.0.0.1:8010").replace(/\/+$/, ""); // no trailing slash
+// used here by proxy
 const TIMEOUT_MS = Number(process.env.BACKEND_TIMEOUT_MS ?? 330_000); // a bit longer than the backend's agent timeout
+// used here by proxy
 const FORWARD = ["authorization", "content-type", "x-request-id"]; // request headers the backend needs
+// used here by proxy
 const ALLOWED = new Set(["k1", "auth", "ready", "health", "metrics"]); // backend areas the browser may reach
 
 /** Forward one request to the backend and stream the answer back. */

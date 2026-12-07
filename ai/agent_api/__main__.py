@@ -25,7 +25,7 @@ from core.config import get_settings  # host, port, log level
 from core.logs import setup_logging  # log format for uvicorn
 
 
-def main() -> None:
+def main() -> None:  # used here by  and at module level
     """Start uvicorn with the configured host and port."""
     s = get_settings()  # reads .env (fails fast on bad values)
     cfg = setup_logging(s.log_level)  # our format, also for uvicorn's own lines

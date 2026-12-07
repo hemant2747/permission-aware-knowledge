@@ -15,16 +15,18 @@ import { api } from "./api"; // backend calls
 import { clearToken, getToken, setToken } from "./session-store"; // token storage
 import type { Me } from "./types"; // GET /auth/me shape
 
-interface Session {
+interface Session {  // used here by SessionContext, useSession
   user: Me | null; // null = signed out
   loading: boolean; // true until /auth/me has answered
   signIn: (userId: string) => Promise<void>; // dev sign-in as a test user
   signOut: () => void; // forget the token
 }
 
+// used here by SessionProvider, useSession
 const SessionContext = createContext<Session | null>(null); // filled by SessionProvider
 
 /** Provides the session to everything below it (wrapped around the whole app in components/AppShell.tsx). */
+// used by components/AppShell.tsx; used here by SessionContext, useSession
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<Me | null>(null); // the signed-in user
   const [loading, setLoading] = useState(true); // waiting for /auth/me
@@ -77,6 +79,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 }
 
 /** The current session (must be used inside SessionProvider). */
+// used by app/login/page.tsx, components/AdminConsole.tsx, components/AppShell.tsx, components/AskDesk.tsx,
+//   components/DocumentRegister.tsx +1 more
 export function useSession(): Session {
   const s = useContext(SessionContext); // nearest provider
   if (!s) throw new Error("useSession must be used inside <SessionProvider>"); // programming error

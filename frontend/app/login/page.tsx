@@ -19,7 +19,7 @@ import { groupList, sensitivityName } from "@/lib/format"; // wording
 import { useSession } from "@/lib/session"; // signIn
 import type { DevUser } from "@/lib/types"; // user shape
 
-export default function LoginPage() {
+export default function LoginPage() {  // Next.js renders it for /login
   const { user, signIn } = useSession(); // session
   const router = useRouter(); // navigation
   const [users, setUsers] = useState<DevUser[] | null>(null); // test users

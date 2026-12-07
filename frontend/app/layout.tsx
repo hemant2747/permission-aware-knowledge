@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   description: "Answers from the company documents you are allowed to read, with every sentence cited.", // description
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {  // Next.js renders it for /
   return (
     <html lang="en">
       <body>

@@ -13,12 +13,12 @@ import DocumentReader from "@/components/DocumentReader"; // the reader
 import Protected from "@/components/Protected"; // sign-in gate
 
 /** Awaits the params (request-time data) and renders the reader. */
-async function Doc({ params }: { params: Promise<{ id: string }> }) {
+async function Doc({ params }: { params: Promise<{ id: string }> }) {  // used here by DocumentPage
   const { id } = await params; // document id from the URL
   return <DocumentReader id={decodeURIComponent(id)} />; // client component loads the data
 }
 
-export default function DocumentPage(props: PageProps<"/documents/[id]">) {
+export default function DocumentPage(props: PageProps<"/documents/[id]">) {  // Next.js renders it for /documents/[id]
   return (
     <Protected>
       <Suspense fallback={<p className="muted">Opening the document…</p>}>

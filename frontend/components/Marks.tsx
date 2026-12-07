@@ -13,7 +13,7 @@
 import { sensitivityName } from "@/lib/format"; // level names
 
 /** Four ticks, the first `level + 1` filled (level 0 = one tick: public documents only). */
-export function ClearanceTicks({ level }: { level: number }) {
+export function ClearanceTicks({ level }: { level: number }) {  // used by app/login/page.tsx, components/ScopeLine.tsx
   return (
     <span className="ticks" role="img" aria-label={`Clearance ${level} of 3`}>
       {[0, 1, 2, 3].map((i) => (
@@ -24,6 +24,7 @@ export function ClearanceTicks({ level }: { level: number }) {
 }
 
 /** "Restricted" in the restricted colour, with a square of the same colour. */
+// used by components/AnswerView.tsx, components/DocumentReader.tsx, components/DocumentRegister.tsx
 export function SensitivityMark({ level }: { level: number }) {
   const safe = level >= 0 && level <= 3 ? level : 3; // unknown levels count as restricted (fail closed)
   return (

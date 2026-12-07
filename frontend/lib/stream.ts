@@ -14,13 +14,13 @@ import { ApiError, describe, newRequestId } from "./api"; // errors and request 
 import { clearToken, getToken } from "./session-store"; // bearer token
 import type { AskResponse, StepEvent } from "./types"; // payloads
 
-interface Handlers {
+interface Handlers {  // used here by askStream
   onStep?: (step: StepEvent) => void; // one call per finished graph node
   signal?: AbortSignal; // cancel the request (component unmounted, new question)
 }
 
 /** Parse one SSE message ("event: x\ndata: {...}") into its event name and JSON data. */
-function parseMessage(raw: string): { event: string; data: unknown } | null {
+function parseMessage(raw: string): { event: string; data: unknown } | null {  // used here by askStream
   let event = "message"; // SSE default event name
   const data: string[] = []; // data lines (may be several)
   for (const line of raw.split("\n")) {
@@ -36,6 +36,7 @@ function parseMessage(raw: string): { event: string; data: unknown } | null {
 }
 
 /** POST /k1/ask/stream and resolve with the final answer. */
+// used by components/AskDesk.tsx
 export async function askStream(query: string, { onStep, signal }: Handlers = {}): Promise<AskResponse> {
   const rid = newRequestId(); // one id through all three services
   const headers: Record<string, string> = { "Content-Type": "application/json", "x-request-id": rid }; // JSON body

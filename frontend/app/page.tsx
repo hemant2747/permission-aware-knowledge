@@ -10,7 +10,7 @@
 import AskDesk from "@/components/AskDesk"; // question + answers
 import Protected from "@/components/Protected"; // sign-in gate
 
-export default function Home() {
+export default function Home() {  // Next.js renders it for /
   return (
     <Protected>
       <AskDesk />

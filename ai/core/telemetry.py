@@ -32,13 +32,17 @@ import numpy as np  # percentiles
 
 from .config import get_settings  # OTEL_ENDPOINT, SERVICE_NAME
 
+# used here by setup_tracing
 log = logging.getLogger("telemetry")  # logger "telemetry"
+# used here by setup_tracing, span
 _tracer = None  # OpenTelemetry tracer when enabled, else None
+# used here by latency_summary, span
 LATENCIES: dict[str, list[float]] = defaultdict(list)  # span name -> recent durations in ms
+# used by agent_api/main.py (metrics); agent_api/routes.py (admin_stats); used here by incr; tested in test_k1.py
 COUNTERS: dict[str, int] = defaultdict(int)  # counter name -> count
 
 
-def setup_tracing() -> None:
+def setup_tracing() -> None:  # used by agent_api/main.py (create_app)
     """Enable OpenTelemetry export if OTEL_ENDPOINT is set (called once by agent_api/main.py)."""
     global _tracer  # we set the module-level tracer
     s = get_settings()  # current configuration
@@ -60,6 +64,7 @@ def setup_tracing() -> None:
         log.warning("OTEL_ENDPOINT set but opentelemetry packages not installed")  # tracing stays off
 
 
+# used here by wrapper
 @contextmanager
 def span(name: str, **attrs: Any):
     """with span("name", key=value): ...  -> one trace span (if enabled) plus a recorded duration."""
@@ -76,7 +81,7 @@ def span(name: str, **attrs: Any):
         del LATENCIES[name][:2500]  # drop the oldest half
 
 
-def traced(name: str) -> Callable:
+def traced(name: str) -> Callable:  # used by k1/agents.py (acl_recheck, audit, deny_probe)
     """Decorator form of span(): @traced("k1.router")."""
 
     def deco(fn: Callable) -> Callable:  # receives the function
@@ -90,12 +95,13 @@ def traced(name: str) -> Callable:
     return deco  # the decorator
 
 
+# used by agent_api/main.py (request_context); agent_api/routes.py (_audit_cache_hit); k1/agents.py (acl_recheck)
 def incr(name: str, n: int = 1) -> None:
     """Increase counter `name` by n."""
     COUNTERS[name] += n  # add n
 
 
-def latency_summary() -> dict[str, dict[str, float]]:
+def latency_summary() -> dict[str, dict[str, float]]:  # used by agent_api/main.py (metrics)
     """Percentiles per span name, for /metrics."""
     out = {}  # result
     for name, xs in LATENCIES.items():  # each span name

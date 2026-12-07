@@ -42,22 +42,26 @@ from pathlib import Path  # file-system paths
 
 from .config import ROOT, get_settings  # backend/ folder, USERS_FILE
 
+# used here by ensure_data, heal
 log = logging.getLogger("bootstrap")  # logger "bootstrap"
+# used here by ensure_data
 SEED = ROOT / "seed"  # committed source of backend/data/
+# used here by ensure_data
 _LOCK = threading.Lock()  # concurrent sign-ins must not copy the same file at once
 
 
-def _sha(path: Path) -> str:
+def _sha(path: Path) -> str:  # used here by ensure_data
     """SHA-256 of a file's bytes."""
     return hashlib.sha256(path.read_bytes()).hexdigest()  # content fingerprint
 
 
-def _targets() -> dict[str, Path]:
+def _targets() -> dict[str, Path]:  # used here by ensure_data, missing
     """Seed file name -> where it belongs (next to USERS_FILE)."""
     users = Path(get_settings().users_file)  # where the test users are read from
     return {"users.json": users, "README.md": users.parent / "README.md"}  # seed name -> destination
 
 
+# used by backend/app/auth.py (_dev_users); backend/app/main.py (create_app); used here by heal; tested in backend/test_api.py
 def ensure_data() -> list[str]:
     """Copy seed files that are missing or outdated into the backend's data folder. Returns notes."""
     users = Path(get_settings().users_file)  # where the test users are read from
@@ -92,7 +96,7 @@ def ensure_data() -> list[str]:
     return notes  # for tests
 
 
-def missing() -> list[str]:
+def missing() -> list[str]:  # used by backend/app/datawatch.py (needs_repair); used here by heal; tested in backend/test_api.py
     """What should be in the backend's data folder but is not; [] when complete (file-exists checks only)."""
     gone = [name for name, dst in _targets().items() if not dst.exists()]  # users.json, README.md
     if not (Path(get_settings().users_file).parent / ".seed-state.json").exists():  # copy record
@@ -100,7 +104,7 @@ def missing() -> list[str]:
     return gone  # [] = complete
 
 
-def heal() -> list[str] | None:
+def heal() -> list[str] | None:  # used by backend/app/datawatch.py (check)
     """Recreate what missing() reports. None when nothing was missing, else the notes of ensure_data()."""
     gone = missing()  # cheap check
     if not gone:  # the usual case

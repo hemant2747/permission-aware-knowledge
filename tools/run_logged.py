@@ -45,13 +45,17 @@ import threading  # periodic check + stop grace timer
 from datetime import datetime  # time stamps in marker lines
 from pathlib import Path  # file paths
 
+# used here by LogFile.write
 KEEP_PENDING = 10_000  # most lines kept while the log cannot be written (oldest dropped beyond that)
+# used here by LogFile._rotate_if_big
 ROTATE_EVERY = 200  # check the file size every N writes (a stat per line is not needed)
+# used here by _stop_service
 GRACE_SECONDS = 3.0  # after a stop signal: time for the service to stop on its own before the runner passes it on
+# used here by _stop_service
 KILL_SECONDS = 10.0  # after passing the signal on: time before the service is killed
 
 
-def _number(name: str, default: float) -> float:
+def _number(name: str, default: float) -> float:  # used here by run
     """A numeric environment variable, or the default when unset, empty or not a number."""
     try:  # the value may be anything
         return float(os.environ.get(name, "") or default)  # "" -> default
@@ -59,14 +63,15 @@ def _number(name: str, default: float) -> float:
         return default  # ignore a bad value instead of failing to start the service
 
 
-def _stamp(text: str) -> bytes:
+def _stamp(text: str) -> bytes:  # used here by LogFile._recreate_if_missing, LogFile._rotate_if_big
     """A marker line in the same style as start-all's banners."""
     return f"===== {datetime.now():%Y-%m-%d %H:%M:%S} {text} =====\n".encode()  # bytes, like the service output
 
 
-class LogFile:
+class LogFile:  # used here by run
     """Append-only log file that is reopened for every write and recreated when it was deleted."""
 
+    # used here by run
     def __init__(self, path: Path, max_bytes: int):  # max_bytes: rotate above this size (0 = never)
         self.path = path  # e.g. <repo>/logs/agent.log (absolute, so the service's working directory does not matter)
         self.max_bytes = max_bytes  # LOG_MAX_MB in bytes
@@ -76,7 +81,7 @@ class LogFile:
         self.path.parent.mkdir(parents=True, exist_ok=True)  # first start: create logs/ quietly (no "missing" marker)
         self.path.touch(exist_ok=True)  # and an empty file if there is none yet
 
-    def _recreate_if_missing(self) -> None:
+    def _recreate_if_missing(self) -> None:  # used here by LogFile.write
         """Create logs/ and the file with a marker line when either was deleted (caller holds the lock)."""
         if self.path.exists():  # the normal case: one stat call
             return  # nothing to do
@@ -84,7 +89,7 @@ class LogFile:
         with open(self.path, "ab") as fh:  # creates the file
             fh.write(_stamp(f"{self.path.name} was missing (deleted) - recreated by run_logged.py"))  # explain the gap
 
-    def _rotate_if_big(self) -> None:
+    def _rotate_if_big(self) -> None:  # used here by LogFile.write
         """Move a log over the size limit to <name>.log.1 (caller holds the lock)."""
         self._writes += 1  # one more write
         if not self.max_bytes or self._writes < ROTATE_EVERY:  # rotation off, or not time to check yet
@@ -98,7 +103,7 @@ class LogFile:
         except OSError:  # deleted or locked (e.g. Windows: someone has it open without sharing)
             pass  # try again at the next check
 
-    def write(self, data: bytes) -> None:
+    def write(self, data: bytes) -> None:  # used here by LogFile.check, check
         """Append data (one or more lines); recreate the folder/file first if they are gone."""
         with self._lock:  # one writer at a time
             if data:  # an empty write is only a check
@@ -119,13 +124,13 @@ class LogFile:
         self.write(b"")  # same code path, nothing new to add
 
 
-def _resolve(cmd: list[str]) -> list[str]:
+def _resolve(cmd: list[str]) -> list[str]:  # used here by run
     """Find the program on PATH the way a shell would (Windows: "npm" -> ...\\npm.cmd through PATHEXT)."""
     exe = shutil.which(cmd[0]) or cmd[0]  # unchanged when it is already a path or not found (Popen reports it)
     return [exe, *cmd[1:]]  # same arguments
 
 
-def run(log_path: str, cmd: list[str]) -> int:
+def run(log_path: str, cmd: list[str]) -> int:  # used here by main
     """Run cmd with its output appended to log_path; return the service's exit code."""
     log = LogFile(Path(log_path).absolute(), int(_number("LOG_MAX_MB", 20) * 1024 * 1024))  # the log file
     env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}  # Python services: no buffering, UTF-8
@@ -173,7 +178,7 @@ def run(log_path: str, cmd: list[str]) -> int:
     return code  # passed on as the runner's exit code
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # used here by  and at module level
     """Command line: run_logged.py <log file> -- <command...>"""
     args = sys.argv[1:] if argv is None else argv  # without the script name
     if len(args) < 3 or args[1] != "--":  # log file, "--", at least one command word

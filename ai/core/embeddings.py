@@ -40,7 +40,7 @@ from .config import get_settings  # provider, model, dimension, keys
 from .text import tokenize  # word tokens used as hash features
 
 # Known prefix conventions: model family -> (query prefix, document prefix)
-_PREFIXES: dict[str, tuple[str, str]] = {
+_PREFIXES: dict[str, tuple[str, str]] = {  # used here by _auto_prefixes
     "nomic": ("search_query: ", "search_document: "),  # nomic-embed-text was trained with these
     "e5": ("query: ", "passage: "),  # intfloat/e5-* models
     "bge": ("Represent this sentence for searching relevant passages: ", ""),  # BAAI bge v1.5 (queries only)
@@ -48,7 +48,7 @@ _PREFIXES: dict[str, tuple[str, str]] = {
 }
 
 
-class HashEmbeddings(Embeddings):
+class HashEmbeddings(Embeddings):  # used here by get_embeddings; tested in test_platform.py
     """Offline embeddings with the hashing trick.
 
     Word unigrams, bigrams and character trigrams are hashed (blake2b, stable across processes) into
@@ -56,10 +56,11 @@ class HashEmbeddings(Embeddings):
     ("car" is not near "automobile"), but every pipeline and test runs with zero downloads.
     """
 
+    # used here by get_embeddings; tested in test_platform.py
     def __init__(self, dim: int = 384):  # dim = vector length
         self.dim = dim  # number of buckets = vector length
 
-    def _features(self, text: str):
+    def _features(self, text: str):  # used here by HashEmbeddings._embed
         """Yield (feature, weight) pairs for a text."""
         toks = tokenize(text)  # normalised content words
         for t in toks:  # single words
@@ -71,7 +72,7 @@ class HashEmbeddings(Embeddings):
             for i in range(len(padded) - 2):  # every 3-character window
                 yield "c:" + padded[i: i + 3], 0.25  # character trigrams tolerate small spelling differences
 
-    def _embed(self, text: str) -> list[float]:
+    def _embed(self, text: str) -> list[float]:  # used here by HashEmbeddings.embed_documents, HashEmbeddings.embed_query
         """Hash all features of one text into a normalised vector."""
         v = np.zeros(self.dim, dtype=np.float32)  # start with an all-zero vector
         for feat, w in self._features(text):  # each feature and its weight
@@ -80,20 +81,27 @@ class HashEmbeddings(Embeddings):
         n = float(np.linalg.norm(v))  # vector length
         return (v / n).tolist() if n > 0 else v.tolist()  # L2-normalise (empty text stays all zeros)
 
+    # used by core/graphrag.py (KnowledgeGraph.link_entities); core/ingest.py (ingest); used here by
+    #   PrefixedEmbeddings.embed_documents; tested in test_platform.py
     def embed_documents(self, texts: list[str]) -> list[list[float]]:  # LangChain interface: many texts
         return [self._embed(t) for t in texts]  # one vector per document
 
+    # used by agent_api/routes.py (_cache_lookup); core/graphrag.py (KnowledgeGraph.link_entities); core/retrieval.py
+    #   (Retriever.retrieve); k1/agents.py (deny_probe); scripts/doctor.py (embeddings_ok); used here by
+    #   PrefixedEmbeddings.embed_query; tested in test_platform.py
     def embed_query(self, text: str) -> list[float]:  # LangChain interface: one query
         return self._embed(text)  # queries and documents are embedded the same way here
 
 
-class PrefixedEmbeddings(Embeddings):
+class PrefixedEmbeddings(Embeddings):  # used here by get_embeddings
     """Wraps a real embedding model: adds model-specific prefixes, batches requests, L2-normalises output."""
 
     # wrap a provider's embeddings
+    # used here by get_embeddings
     def __init__(self, inner: Embeddings, query_prefix: str = "", doc_prefix: str = "", batch_size: int = 32):
         self.inner, self.qp, self.dp, self.bs = inner, query_prefix, doc_prefix, batch_size  # wrapped model + options
 
+    # used here by PrefixedEmbeddings.embed_documents, PrefixedEmbeddings.embed_query
     @staticmethod
     def _norm(vecs: list[list[float]]) -> list[list[float]]:
         """L2-normalise each vector so cosine similarity equals the dot product."""
@@ -103,32 +111,41 @@ class PrefixedEmbeddings(Embeddings):
             out.append([x / n for x in v])  # divide by the length
         return out  # all normalised
 
+    # used by core/graphrag.py (KnowledgeGraph.link_entities); core/ingest.py (ingest); tested in test_platform.py
     def embed_documents(self, texts: list[str]) -> list[list[float]]:  # documents get the document prefix
         vecs: list[list[float]] = []  # collected vectors
         for i in range(0, len(texts), self.bs):  # send texts in batches of batch_size
             vecs.extend(self.inner.embed_documents([self.dp + t for t in texts[i: i + self.bs]]))  # add doc prefix
         return self._norm(vecs)  # normalised document vectors
 
+    # used by agent_api/routes.py (_cache_lookup); core/graphrag.py (KnowledgeGraph.link_entities); core/retrieval.py
+    #   (Retriever.retrieve); k1/agents.py (deny_probe); scripts/doctor.py (embeddings_ok); tested in test_platform.py
     def embed_query(self, text: str) -> list[float]:  # queries get the query prefix
         return self._norm([self.inner.embed_query(self.qp + text)])[0]  # add query prefix, normalise
 
 
-class _SentenceTransformers(Embeddings):
+class _SentenceTransformers(Embeddings):  # used here by get_embeddings
     """Direct sentence-transformers wrapper (runs the model in this process; no server needed)."""
 
+    # used here by get_embeddings
     def __init__(self, model: str):  # load a Hugging Face model
         from sentence_transformers import SentenceTransformer  # [hf] extra; imported only when selected
 
         self.model = SentenceTransformer(model)  # downloads the model on first use
 
+    # used by core/graphrag.py (KnowledgeGraph.link_entities); core/ingest.py (ingest); used here by
+    #   PrefixedEmbeddings.embed_documents, _SentenceTransformers.embed_query; tested in test_platform.py
     def embed_documents(self, texts):  # batch encode, already normalised
         return self.model.encode(texts, normalize_embeddings=True, convert_to_numpy=True).tolist()  # NumPy array -> lists
 
+    # used by agent_api/routes.py (_cache_lookup); core/graphrag.py (KnowledgeGraph.link_entities); core/retrieval.py
+    #   (Retriever.retrieve); k1/agents.py (deny_probe); scripts/doctor.py (embeddings_ok); used here by
+    #   PrefixedEmbeddings.embed_query; tested in test_platform.py
     def embed_query(self, text):  # a single query
         return self.embed_documents([text])[0]  # first (only) vector
 
 
-def _auto_prefixes(model: str) -> tuple[str, str]:
+def _auto_prefixes(model: str) -> tuple[str, str]:  # used here by get_embeddings
     """Pick (query prefix, document prefix) from the model name; ('', '') for unknown families."""
     m = model.lower()  # case-insensitive match
     for family, pref in _PREFIXES.items():  # known families
@@ -137,6 +154,9 @@ def _auto_prefixes(model: str) -> tuple[str, str]:
     return "", ""  # no prefixes
 
 
+# used by agent_api/routes.py (_cache_lookup); core/graphrag.py (KnowledgeGraph.link_entities); core/ingest.py (ingest);
+#   core/retrieval.py (Retriever.__init__); k1/agents.py (deny_probe); scripts/doctor.py (embeddings_ok); tested in
+#   test_platform.py
 @lru_cache(maxsize=1)  # one embeddings object per process (cleared by core.reset_all())
 def get_embeddings() -> Embeddings:
     """Build the embedding model selected by EMBEDDING_PROVIDER."""
@@ -168,12 +188,13 @@ def get_embeddings() -> Embeddings:
     return PrefixedEmbeddings(inner, qp, dp, s.embedding_batch_size)  # wrap with prefixes, batching, normalisation
 
 
-def cosine(a: list[float], b: list[float]) -> float:
+def cosine(a: list[float], b: list[float]) -> float:  # used by core/graphrag.py (KnowledgeGraph.link_entities)
     """Cosine similarity of two vectors (core/graphrag.py ranks entities with it)."""
     va, vb = np.asarray(a, dtype=np.float32), np.asarray(b, dtype=np.float32)  # as NumPy arrays
     return float(va @ vb / ((np.linalg.norm(va) * np.linalg.norm(vb)) or 1.0))  # 0 for zero vectors
 
 
+# used by core/bootstrap.py (_ingest_key, ensure_ready, ingest); scripts/doctor.py (main); scripts/ingest_knowledge.py
 def fingerprint() -> str:
     """Identifies the vector space, e.g. 'ollama:nomic-embed-text:768'. If it changes, re-ingest the collections."""
     s = get_settings()  # current configuration

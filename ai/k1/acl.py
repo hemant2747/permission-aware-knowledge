@@ -41,6 +41,8 @@ from pydantic import BaseModel, Field  # validated user model
 from core.config import get_settings  # DATA_DIR
 
 
+# used by agent_api/routes.py (UserIn, _scope); k1/agents.py (_user); k1/graph.py (ask_k1, initial_state, stream_k1); used here by
+#   acl_filter, can_read, get_user
 class User(BaseModel):
     """The identity a request runs as. In the API it comes from the backend's validated token, never from the
     request body a browser could edit."""
@@ -52,7 +54,7 @@ class User(BaseModel):
     title: str = ""  # job title (display only)
 
 
-def _mtime(p: Path) -> int:
+def _mtime(p: Path) -> int:  # used here by revoked_docs, users
     """Modification time in ns, or 0 when the file does not exist (cache key)."""
     try:  # the file may be deleted at any time (ai/data/ is a working folder)
         return p.stat().st_mtime_ns  # changes whenever the file is written
@@ -60,18 +62,21 @@ def _mtime(p: Path) -> int:
         return 0  # "no file"
 
 
+# used here by revoked_docs, users
 @lru_cache(maxsize=8)
 def _read_json(path: str, mtime: int):
     """Parse a JSON file once per modification time (mtime is part of the cache key on purpose)."""
     return json.loads(Path(path).read_text(encoding="utf-8")) if mtime else None  # None when the file is missing
 
 
-def users() -> dict[str, dict]:
+def users() -> dict[str, dict]:  # used here by get_user
     """All users from DATA_DIR/users.json: {"erin": {"tenant": ..., "groups": [...], "clearance": 1, ...}}."""
     p = Path(get_settings().data_dir) / "users.json"  # copied from ai/seed/users.json
     return _read_json(str(p), _mtime(p)) or {}  # {} when missing (bootstrap restores it within seconds)
 
 
+# used by k1/graph.py (ask_k1); scripts/chunking_experiment.py (_sweep); scripts/doctor.py (acl_ok); tested in test_agent_api.py,
+#   test_k1.py
 def get_user(user_id: str) -> User:
     """The User for an id from users.json; KeyError for an unknown id."""
     u = users().get(user_id)  # raw entry
@@ -80,12 +85,14 @@ def get_user(user_id: str) -> User:
     return User(id=user_id, **{k: u[k] for k in ("tenant", "groups", "clearance", "title") if k in u})  # validated
 
 
-def revoked_docs() -> set[str]:
+def revoked_docs() -> set[str]:  # used by agent_api/routes.py (_scope, admin_stats); used here by acl_filter, can_read
     """Document ids that must not be returned to anyone, effective immediately (no re-index)."""
     p = Path(get_settings().data_dir) / "revoked_docs.json"  # copied from ai/seed/revoked_docs.json
     return set(_read_json(str(p), _mtime(p)) or [])  # set() when missing or empty
 
 
+# used by agent_api/routes.py (document, documents); k1/agents.py (graph_context, retrieve_source); scripts/chunking_experiment.py
+#   (_sweep); scripts/doctor.py (acl_ok); tested in test_k1.py
 def acl_filter(user: User, extra: dict | None = None) -> dict:
     """The policy as a search filter (pre-retrieval). Every retrieval path uses this one function, so the tenant
     clause can never be forgotten in one of them."""
@@ -102,6 +109,7 @@ def acl_filter(user: User, extra: dict | None = None) -> dict:
     return f  # used by Retriever (dense + BM25), graph_context, documents listing
 
 
+# used by agent_api/routes.py (document); k1/agents.py (acl_recheck, deny_probe); tested in test_k1.py
 def can_read(user: User, meta: dict) -> tuple[bool, str]:
     """The policy as a Python predicate (post-retrieval). Returns (allowed, reason)."""
     if meta.get("tenant") != user.tenant:  # 1. other tenant (or no tenant label at all)

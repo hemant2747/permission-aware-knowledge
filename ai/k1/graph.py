@@ -47,6 +47,7 @@ from core.config import get_settings  # CHECKPOINTER
 from . import agents  # the nodes
 from .acl import User, get_user  # identities
 
+# used by agent_api/routes.py (gen)
 STEP_LABELS = {  # what the UI shows while a node runs (streaming endpoint)
     "router": "Understanding the question",
     "retrieve_source": "Searching documents you can access",
@@ -61,12 +62,12 @@ STEP_LABELS = {  # what the UI shows while a node runs (streaming endpoint)
 }
 
 
-def merge_dicts(a: dict | None, b: dict | None) -> dict:
+def merge_dicts(a: dict | None, b: dict | None) -> dict:  # used here by K1State, stream_k1
     """Reducer for timings: merge the dict updates of several nodes."""
     return {**(a or {}), **(b or {})}  # later keys win
 
 
-class K1State(TypedDict, total=False):
+class K1State(TypedDict, total=False):  # used here by _config, after_scan, build_graph, fan_out
     """Everything one question carries through the graph."""
 
     query_id: str  # 12 hex chars; audit, logs and the response share it
@@ -95,7 +96,7 @@ class K1State(TypedDict, total=False):
     disable_citation_validation: bool  # evaluation only (ablation)
 
 
-def fan_out(state: K1State) -> list[Send]:
+def fan_out(state: K1State) -> list[Send]:  # used here by build_graph
     """One retrieve_source per department + one deny_probe, all running in parallel."""
     base = {"query": state["query"], "user": state["user"]}  # what each parallel node needs
     sends = [Send("retrieve_source", {**base, "source": s}) for s in state["sources"]]  # retrievers
@@ -103,12 +104,12 @@ def fan_out(state: K1State) -> list[Send]:
     return sends  # LangGraph runs them in one step
 
 
-def after_scan(state: K1State) -> str:
+def after_scan(state: K1State) -> str:  # used here by build_graph
     """Edge: GraphRAG context only when the router asked for it."""
     return "graph_context" if state.get("needs_graph") else "synthesize"  # next node
 
 
-def build_graph(checkpointer: Any | None = None):
+def build_graph(checkpointer: Any | None = None):  # used here by get_graph
     """Build and compile the K1 graph."""
     g = StateGraph(K1State)  # state schema
     g.add_node("router", agents.router)  # intent + departments
@@ -135,10 +136,13 @@ def build_graph(checkpointer: Any | None = None):
     return g.compile(checkpointer=checkpointer)  # runnable graph
 
 
+# used here by get_graph
 _GRAPHS: dict[Any, Any] = {}  # checkpointer identity -> compiled graph
+# used here by get_graph
 _LOCK = threading.Lock()  # the agent service handles questions in parallel threads
 
 
+# used by agent_api/datawatch.py (check); agent_api/main.py (lifespan); agent_api/routes.py (ask); used here by ask_k1, stream_k1
 def get_graph():
     """The compiled graph for the current CHECKPOINTER (rebuilt when the checkpointer object changes, e.g. after
     data/checkpoints.sqlite was deleted and recreated)."""
@@ -151,6 +155,7 @@ def get_graph():
         return _GRAPHS[key]  # cached
 
 
+# used by agent_api/routes.py (ask, gen); used here by ask_k1, stream_k1
 def initial_state(user: User | dict, query: str, query_id: str | None = None, **flags: Any) -> K1State:
     """The input state for one question."""
     u = user.model_dump() if isinstance(user, User) else dict(user)  # plain dict in the state
@@ -158,11 +163,12 @@ def initial_state(user: User | dict, query: str, query_id: str | None = None, **
             **flags}  # flags: disable_injection_scan / disable_citation_validation (evaluation only)
 
 
-def _config(state: K1State) -> dict:
+def _config(state: K1State) -> dict:  # used here by ask_k1, stream_k1
     """LangGraph run config: one thread per question."""
     return {"configurable": {"thread_id": f"k1-{state['query_id']}"}}  # thread id = query id
 
 
+# used by k1/evaluate.py (_run); scripts/demo.py (show); scripts/doctor.py (ask_ok); tested in test_k1.py
 def ask_k1(user: str | User | dict, query: str, **flags: Any) -> dict:
     """Run one question and return the final state. `user` is a user id from users.json, a User or a dict."""
     u = get_user(user) if isinstance(user, str) else user  # resolve ids through users.json
@@ -170,6 +176,7 @@ def ask_k1(user: str | User | dict, query: str, **flags: Any) -> dict:
     return get_graph().invoke(state, _config(state))  # run to the end
 
 
+# used by agent_api/routes.py (gen)
 def stream_k1(user: User | dict, query: str, query_id: str | None = None) -> Iterator[tuple[str, dict, dict]]:
     """Run one question and yield (node, update, state_so_far) after every node."""
     state = initial_state(user, query, query_id)  # input

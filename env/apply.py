@@ -70,13 +70,15 @@ def main(argv: list[str]) -> int:  # entry point; returns the exit code
         if m and m.group(1) in profile:  # the profile overrides it
             lines.append(f"{m.group(1)}={profile[m.group(1)]}")  # profile value
             seen.add(m.group(1))  # remember it was placed
-        else:
+        else:  # the profile does not set this key: keep the .env.example value
             lines.append(line)  # comment or default
     extra = [k for k in profile if k not in seen]  # values the example does not list
     if extra:  # append them at the end
+        # keys the profile sets that .env.example does not have
         lines += ["", f"# extra settings from env/{name}.env"] + [f"{k}={profile[k]}" for k in extra]
     if (ROOT / ".env").exists():  # keep the previous file
         shutil.copyfile(ROOT / ".env", ROOT / ".env.bak")  # one-step undo
+    # first line of the new .env: which profile it came from
     header = f"# .env - applied profile env/{name}.env (python env/apply.py {name}); previous file in .env.bak"
     (ROOT / ".env").write_text(header + "\n" + "\n".join(lines) + "\n", encoding="utf-8")  # write the new .env
     # what was kept
@@ -85,5 +87,5 @@ def main(argv: list[str]) -> int:  # entry point; returns the exit code
     return 0  # success
 
 
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+if __name__ == "__main__":  # run as a script: python env/apply.py <profile>
+    sys.exit(main(sys.argv[1:]))  # exit code 0 = .env written

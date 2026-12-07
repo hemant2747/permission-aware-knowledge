@@ -63,6 +63,7 @@ def _rid(request: Request) -> str:  # used here by admin_cache_clear, admin_eval
 
 # route POST /k1/ask, tested in backend/tests/test_api.py, e2e/recreate.py, e2e/smoke.py
 @router.post("/ask")
+# -> the agent's answer; the scope sent with it comes from the token, never from the body; rate-limited
 async def ask(req: AskRequest, request: Request, p: Principal = Depends(rate_limit)) -> dict:
     """Answer a question with the documents the caller may read."""
     body = {"query": req.query, "user": p.identity()}  # identity from the token
@@ -71,6 +72,7 @@ async def ask(req: AskRequest, request: Request, p: Principal = Depends(rate_lim
 
 # route POST /k1/ask/stream, called by lib/stream.ts, tested in backend/tests/test_api.py, e2e/smoke.py
 @router.post("/ask/stream")
+# -> the agent's event stream relayed byte for byte (steps, then the answer)
 async def ask_stream(req: AskRequest, request: Request, p: Principal = Depends(rate_limit)) -> StreamingResponse:
     """The same as /k1/ask, streamed as Server-Sent Events (one "step" per graph node, then "answer")."""
     body = {"query": req.query, "user": p.identity()}  # identity from the token
@@ -82,13 +84,14 @@ async def ask_stream(req: AskRequest, request: Request, p: Principal = Depends(r
 # route GET /k1/documents, called by components/AskDesk.tsx, components/DocumentRegister.tsx, lib/api.ts, tested in
 #   backend/tests/test_api.py, e2e/smoke.py
 @router.get("/documents")
-async def documents(request: Request, p: Principal = Depends(get_principal)) -> dict:
+async def documents(request: Request, p: Principal = Depends(get_principal)) -> dict:  # -> the documents this user may read
     """The documents the caller may read (computed by the agent with the same filter the search uses)."""
     return await agent_client.call("POST", "/v1/documents", _rid(request), json={"user": p.identity()})  # forward
 
 
 # route GET /k1/documents/{doc_id}, called by components/DocumentReader.tsx, tested in backend/tests/test_api.py, e2e/smoke.py
 @router.get("/documents/{doc_id}")
+# -> one document's passages, or 404 (hidden and missing look the same)
 async def document(doc_id: str, request: Request, p: Principal = Depends(get_principal)) -> dict:
     """One document's chunks (for a citation click). 404 when it does not exist or the caller may not read it."""
     # forward (404 passes through)
@@ -97,6 +100,7 @@ async def document(doc_id: str, request: Request, p: Principal = Depends(get_pri
 
 # route POST /k1/admin/ingest, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.post("/admin/ingest")
+# admins only: -> what was re-indexed
 async def admin_ingest(request: Request, body: IngestRequest | None = None, p: Principal = Depends(require_admin)) -> dict:
     """Re-index the corpus (incremental unless force)."""
     payload = (body or IngestRequest()).model_dump()  # {"force": false} by default
@@ -105,6 +109,7 @@ async def admin_ingest(request: Request, body: IngestRequest | None = None, p: P
 
 # route GET /k1/admin/audit/verify, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py, e2e/smoke.py
 @router.get("/admin/audit/verify")
+# admins only: -> whether the audit chain is intact
 async def admin_verify(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Recompute the audit hash chain."""
     return await agent_client.call("GET", "/v1/admin/audit/verify", _rid(request))  # forward
@@ -112,6 +117,7 @@ async def admin_verify(request: Request, p: Principal = Depends(require_admin)) 
 
 # route GET /k1/admin/audit/recent, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.get("/admin/audit/recent")
+# admins only: -> the newest audit entries
 async def admin_recent(request: Request, n: int = Query(20, ge=1, le=200), p: Principal = Depends(require_admin)) -> dict:
     """Newest audit entries first."""
     return await agent_client.call("GET", "/v1/admin/audit/recent", _rid(request), params={"n": n})  # forward
@@ -119,6 +125,7 @@ async def admin_recent(request: Request, n: int = Query(20, ge=1, le=200), p: Pr
 
 # route GET /k1/admin/stats, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py, e2e/smoke.py
 @router.get("/admin/stats")
+# admins only: -> index, graph, cache and safety numbers
 async def admin_stats(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Index, graph, cache and safety counters."""
     return await agent_client.call("GET", "/v1/admin/stats", _rid(request))  # forward
@@ -126,6 +133,7 @@ async def admin_stats(request: Request, p: Principal = Depends(require_admin)) -
 
 # route POST /k1/admin/cache/clear, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.post("/admin/cache/clear")
+# admins only: -> how many cached answers were dropped
 async def admin_cache_clear(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Empty the semantic cache."""
     return await agent_client.call("POST", "/v1/admin/cache/clear", _rid(request))  # forward
@@ -133,6 +141,7 @@ async def admin_cache_clear(request: Request, p: Principal = Depends(require_adm
 
 # route POST /k1/admin/eval, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.post("/admin/eval", status_code=202)
+# admins only: -> the evaluation run started (202)
 async def admin_eval_start(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Start the evaluation suites in the background (409 while one is running)."""
     return await agent_client.call("POST", "/v1/admin/eval", _rid(request))  # forward
@@ -140,6 +149,7 @@ async def admin_eval_start(request: Request, p: Principal = Depends(require_admi
 
 # route GET /k1/admin/eval, called by components/AdminConsole.tsx, tested in backend/tests/test_api.py
 @router.get("/admin/eval")
+# admins only: -> evaluation progress and the last report
 async def admin_eval_status(request: Request, p: Principal = Depends(require_admin)) -> dict:
     """Status of the last evaluation run and its report."""
     return await agent_client.call("GET", "/v1/admin/eval", _rid(request))  # forward

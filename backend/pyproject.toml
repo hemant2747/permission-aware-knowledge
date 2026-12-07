@@ -7,16 +7,17 @@
 # Used by : pip, pytest, ruff, start-all.sh / start-all.ps1 (first-run install), backend/Dockerfile, CI.
 # =============================================================================
 
-[build-system]
+[build-system]  # how pip builds the package
 requires = ["setuptools>=69"]                 # build backend needed to install the project
-build-backend = "setuptools.build_meta"
+build-backend = "setuptools.build_meta"  # setuptools does the build
 
-[project]
+[project]  # package metadata
 name = "k1-backend"                           # distribution name: the API gateway of the K1 repo
-version = "0.1.0"
+version = "0.1.0"  # version of the backend
+# one-line description
 description = "K1 backend: authentication, permission scope, rate limits and the gateway to the K1 agent service"
 requires-python = ">=3.10"                    # same floor as the agent service
-dependencies = [
+dependencies = [  # runtime libraries
   "fastapi>=0.115",                           # HTTP API
   "uvicorn[standard]>=0.30",                  # ASGI server
   "httpx>=0.27",                              # async client for the agent service (and TestClient)
@@ -25,22 +26,22 @@ dependencies = [
   "pyjwt[crypto]>=2.8",                       # dev tokens and Entra ID token validation
 ]
 
-[project.optional-dependencies]
+[project.optional-dependencies]  # extras: pip install -e ".[dev]" adds the test tools
 dev = ["pytest>=8", "ruff>=0.5"]              # tests and lint
 
-[tool.setuptools.packages.find]
+[tool.setuptools.packages.find]  # which folders are Python packages
 include = ["app*"]                            # the only Python package of the backend
 
-[tool.pytest.ini_options]
+[tool.pytest.ini_options]  # pytest settings
 testpaths = ["tests"]                         # where pytest looks for tests
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = ["ignore::DeprecationWarning"]  # hide deprecation warnings of the libraries
 
-[tool.ruff]
+[tool.ruff]  # ruff (lint) settings
 line-length = 130                             # same style as the agent service
-target-version = "py310"
+target-version = "py310"  # oldest Python the code must run on
 
-[tool.ruff.lint]
+[tool.ruff.lint]  # which rule groups ruff checks
 select = ["E", "F", "I"]                      # pycodestyle errors, pyflakes, import order (stable across ruff versions)
 
-[tool.ruff.lint.isort]
+[tool.ruff.lint.isort]  # import order: which packages are this project's own
 known-first-party = ["app", "conftest"]       # tests import the fake agent from conftest.py

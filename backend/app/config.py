@@ -46,6 +46,7 @@ class Settings(BaseSettings):  # used here by get_settings
 
     # shared repo .env first, then an optional backend/.env that overrides it; unknown variables are ignored
     model_config = SettingsConfigDict(env_file=(REPO_ROOT / ".env", ROOT / ".env"), env_file_encoding="utf-8",
+                                      # settings of the other services in the shared .env are ignored, not an error
                                       extra="ignore")
 
     # ------------------------------------------------------------------ runtime
@@ -75,14 +76,14 @@ class Settings(BaseSettings):  # used here by get_settings
 
     # run by pydantic every time Settings is built
     @field_validator("users_file", "group_map_file")  # after the value is read
-    @classmethod
-    def _anchor(cls, v: Path) -> Path:
+    @classmethod  # pydantic passes the class, not an instance
+    def _anchor(cls, v: Path) -> Path:  # -> the path anchored at backend/ when it was relative
         """Relative paths are relative to backend/, whatever the working directory."""
         return v if v.is_absolute() else ROOT / v  # absolute kept, relative anchored
 
     # run by pydantic every time Settings is built
     @model_validator(mode="after")  # once all fields are loaded
-    def _check(self) -> "Settings":
+    def _check(self) -> "Settings":  # -> self, or a ValueError naming what is missing (the backend then refuses to start)
         """Fail fast on unsafe or incomplete combinations."""
         if self.env != "local" and self.auth_mode == "dev":  # dev tokens are for laptops only
             raise ValueError("AUTH_MODE=dev is only allowed with ENV=local")  # stop at start-up
@@ -94,7 +95,7 @@ class Settings(BaseSettings):  # used here by get_settings
 
     # used by backend/app/main.py (create_app)
     @property
-    def cors_list(self) -> list[str]:
+    def cors_list(self) -> list[str]:  # -> CORS_ORIGINS as a list ("a, b" -> ["a", "b"])
         """CORS_ORIGINS as a list."""
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]  # trimmed, empty dropped
 
@@ -110,6 +111,6 @@ class Settings(BaseSettings):  # used here by get_settings
 #   _group_map); backend/app/bootstrap.py (_targets, ensure_data, heal); backend/app/main.py (create_app, lifespan); tested in
 #   backend/conftest.py, backend/test_api.py
 @lru_cache(maxsize=1)  # one Settings object per process (tests clear it)
-def get_settings() -> Settings:
+def get_settings() -> Settings:  # -> the one Settings object of this process (reset by tests)
     """The one way the backend reads configuration."""
     return Settings()  # env vars + .env, validated

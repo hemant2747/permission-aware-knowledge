@@ -73,12 +73,13 @@ class Principal(BaseModel):
 
     # used by backend/app/main.py (me); used here by require_admin; tested in backend/test_api.py
     @property
-    def is_admin(self) -> bool:
+    def is_admin(self) -> bool:  # -> True when the user has the Admin role (the admin routes require it)
         """Admins may re-index, read the audit log and run the evaluation."""
         return "Admin" in self.roles  # role from the token
 
     def identity(self) -> dict:  # used by backend/app/routes.py (ask, ask_stream, document)
         """What the agent service needs to scope a search: sent with every /v1 call."""
+        # what the backend sends to the agent: id, tenant, groups, clearance (and name/title for display)
         return {"id": self.id, "tenant": self.tenant, "groups": self.groups, "clearance": self.clearance,
                 "title": self.title}  # the agent's k1.acl.User
 
@@ -95,8 +96,9 @@ def _dev_users() -> dict:  # used here by dev_users, mint_dev_token
 def dev_users() -> list[dict]:  # used by backend/app/main.py (list_dev_users)
     """The dev users for the frontend's sign-in page (no secrets; groups and clearance help explain the demo)."""
     return [{"id": k, "name": v.get("name", k), "title": v.get("title", ""), "roles": v.get("roles", []),  # one per user
+             # the sign-in list shows each user's groups, clearance and tenant
              "groups": v.get("groups", []), "clearance": v.get("clearance", 0), "tenant": v.get("tenant", "")}
-            for k, v in _dev_users().items()]
+            for k, v in _dev_users().items()]  # one entry per user in backend/data/users.json
 
 
 def mint_dev_token(user_id: str, ttl_s: int = 3600) -> str:  # used by backend/app/main.py (dev_token)
@@ -107,7 +109,9 @@ def mint_dev_token(user_id: str, ttl_s: int = 3600) -> str:  # used by backend/a
         raise HTTPException(404, "unknown user")  # not found
     u = users[user_id]  # the user's tenant, groups, clearance and roles
     now = int(time.time())  # seconds since epoch
+    # the dev token's claims: subject, tenant, groups, clearance ...
     claims = {"sub": user_id, "tid": u["tenant"], "groups": u["groups"], "clearance": int(u.get("clearance", 0)),
+              # ... roles, display name and job title
               "roles": u.get("roles", []), "name": u.get("name", user_id), "title": u.get("title", ""),
               "iat": now, "exp": now + ttl_s,  # issued at / expires (1 hour by default)
               "iss": DEV_ISSUER}  # issuer checked on decode
@@ -116,7 +120,7 @@ def mint_dev_token(user_id: str, ttl_s: int = 3600) -> str:  # used by backend/a
 
 # used here by _decode
 @lru_cache(maxsize=1)  # one JWKS client per process; it caches Entra's signing keys
-def _jwks_client() -> jwt.PyJWKClient:
+def _jwks_client() -> jwt.PyJWKClient:  # -> the Entra ID signing-key client (cached; AUTH_MODE=entra only)
     tid = get_settings().entra_tenant_id  # Entra tenant id
     # Entra's public signing keys for this tenant
     return jwt.PyJWKClient(f"https://login.microsoftonline.com/{tid}/discovery/v2.0/keys", cache_keys=True)
@@ -124,6 +128,7 @@ def _jwks_client() -> jwt.PyJWKClient:
 
 # used here by principal_from_claims
 @lru_cache(maxsize=1)
+# -> Entra group object id -> K1 group name (ENTRA_GROUP_MAP); ids without a mapping keep their id
 def _group_map() -> dict[str, str]:
     """Optional GUID -> group name mapping for Entra group claims (data/group_map.json)."""
     p = get_settings().group_map_file  # optional mapping file
@@ -136,7 +141,7 @@ def _decode(token: str) -> dict:  # used here by get_principal
     if s.auth_mode == "dev":  # HS256 with the shared secret
         return jwt.decode(token, s.jwt_secret, algorithms=["HS256"], issuer=DEV_ISSUER)  # verify signature + issuer
     key = _jwks_client().get_signing_key_from_jwt(token).key  # Entra public key matching the token's "kid"
-    return jwt.decode(
+    return jwt.decode(  # verify signature, expiry and audience of the token
         token, key, algorithms=["RS256"], audience=s.entra_audience,  # must be issued for THIS API
         issuer=f"https://login.microsoftonline.com/{s.entra_tenant_id}/v2.0",  # by OUR tenant
         options={"require": ["exp", "iat", "aud", "iss"]},  # these claims must be present
@@ -146,15 +151,17 @@ def _decode(token: str) -> dict:  # used here by get_principal
 def principal_from_claims(c: dict) -> Principal:  # used here by get_principal; tested in backend/test_api.py
     """Map token claims to a Principal (dev and Entra tokens use different claim names)."""
     if get_settings().auth_mode == "dev":  # dev tokens: claims map 1:1
+        # dev token: the claims are already K1's names
         return Principal(id=c["sub"], tenant=c["tid"], groups=c.get("groups", []), clearance=int(c.get("clearance", 0)),
+                         # roles, name and title from the dev token
                          roles=c.get("roles", []), name=c.get("name", ""), title=c.get("title", ""))
     gm = _group_map()  # GUID -> name map
     roles = c.get("roles", [])  # app roles assigned in Entra
     levels = [int(m.group(1)) for r in roles if (m := CLEARANCE_ROLE.match(r))]  # Clearance.N roles
     return Principal(id=c.get("preferred_username") or c["oid"], tenant=c["tid"],  # Entra claims
-                     groups=[gm.get(g, g) for g in c.get("groups", [])],
+                     groups=[gm.get(g, g) for g in c.get("groups", [])],  # Entra groups mapped to K1 group names
                      clearance=max(levels) if levels else get_settings().entra_default_clearance,  # highest wins
-                     roles=roles, name=c.get("name", ""))
+                     roles=roles, name=c.get("name", ""))  # Entra roles (e.g. Admin) and display name
 
 
 # used by backend/app/main.py (me, metrics); backend/app/routes.py (document, documents); used here by rate_limit, require_admin
@@ -162,7 +169,7 @@ def get_principal(request: Request, creds: HTTPAuthorizationCredentials | None =
     """FastAPI dependency: the authenticated caller, or 401. Also records the user for the access log."""
     if creds is None:  # no Authorization header
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token",  # 401 with a hint for the client
-                            headers={"WWW-Authenticate": "Bearer"})
+                            headers={"WWW-Authenticate": "Bearer"})  # tells the client a bearer token is expected
     try:  # token validation may fail
         p = principal_from_claims(_decode(creds.credentials))  # valid token -> Principal
     except jwt.PyJWTError as exc:  # bad signature, expired, wrong audience/issuer...
@@ -200,6 +207,7 @@ def rate_limit(p: Principal = Depends(get_principal)) -> Principal:  # used by b
             q.popleft()  # drop
         if len(q) >= limit:  # over the limit
             retry = int(60 - (now - q[0])) + 1  # seconds until the oldest call leaves the window
+            # 429 with the seconds until the next question is allowed
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"too many questions - try again in {retry} s",
                                 headers={"Retry-After": str(retry)})  # standard header
         q.append(now)  # count this call

@@ -80,6 +80,7 @@ def _raise_for(r: httpx.Response, rid: str, method: str, path: str, body: bytes)
         log.error("rid=%s agent error %s %s -> %s", rid, method, path, r.status_code)  # note it
         raise HTTPException(502, f"agent service error (request id {rid})")  # bad gateway
     if r.status_code == 401:  # the agent rejected OUR service token: a configuration problem, not the user's
+        # 401 from the agent: the two services were started with different tokens
         log.error("rid=%s agent rejected the service token - AGENT_SERVICE_TOKEN differs between services", rid)
         raise HTTPException(502, "backend and agent service tokens do not match (check .env)")  # not a user 401
     detail = body.decode(errors="replace")  # plain text by default
@@ -119,6 +120,7 @@ async def open_stream(method: str, path: str, rid: str, **kw) -> httpx.Response:
         raise HTTPException(504, "agent service timed out") from None  # gateway timeout
     except httpx.TransportError as exc:  # connection refused, DNS, reset...
         log.error("rid=%s agent unreachable %s %s: %s", rid, method, path, exc)  # note it
+        # the agent is not reachable: the browser gets a 503 with where to look
         raise HTTPException(503, "agent service unavailable - is it running? see logs/agent.log") from None
     if r.status_code >= 400:  # refused before streaming anything
         body = await r.aread()  # the error body
@@ -134,6 +136,7 @@ async def relay(r: httpx.Response, rid: str) -> AsyncIterator[bytes]:  # used by
             yield chunk  # to the browser
     except Exception as exc:  # lost mid-stream (network: httpx.RemoteProtocolError / ReadTimeout; tests: anything)
         log.error("rid=%s agent stream broke: %s: %s", rid, type(exc).__name__, exc)  # note it
+        # the stream broke mid-way: the browser gets an "error" event instead of a hanging request
         yield f"event: error\ndata: {json.dumps({'error': 'agent_stream_broken', 'request_id': rid})}\n\n".encode()
     finally:  # also when the browser disconnects
         await r.aclose()  # release the connection

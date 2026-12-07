@@ -119,6 +119,7 @@ class LogFile:  # used here by run
                 if len(self._pending) > KEEP_PENDING:  # do not grow without limit
                     del self._pending[: len(self._pending) - KEEP_PENDING]  # drop the oldest
 
+    # -> nothing; recreates the folder and file when they were deleted (called every FOLDER_CHECK_SECONDS)
     def check(self) -> None:
         """Periodic check while the service is quiet: recreate the folder/file, flush queued lines."""
         self.write(b"")  # same code path, nothing new to add
@@ -136,14 +137,14 @@ def run(log_path: str, cmd: list[str]) -> int:  # used here by main
     env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}  # Python services: no buffering, UTF-8
     try:  # the program may not exist
         proc = subprocess.Popen(_resolve(cmd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,  # merged output
-                                stderr=subprocess.STDOUT, env=env)
+                                stderr=subprocess.STDOUT, env=env)  # the service's errors go to the same log
     except OSError as exc:  # not found, not executable
         log.write(f"run_logged.py: cannot start {cmd[0]!r}: {exc}\n".encode())  # visible in the service's log
         return 127  # shell convention for "command not found"
 
     stop = threading.Event()  # set when the service has ended
 
-    def _check_loop(interval: float) -> None:
+    def _check_loop(interval: float) -> None:  # background thread: check the log file every interval seconds
         """Recreate the log every `interval` seconds even when the service prints nothing."""
         while not stop.wait(interval):  # returns True (and ends the loop) once stop is set
             log.check()  # folder + file exist; queued lines written
@@ -152,7 +153,7 @@ def run(log_path: str, cmd: list[str]) -> int:  # used here by main
     if interval > 0:  # 0 = no periodic check (the next line still recreates the file)
         threading.Thread(target=_check_loop, args=(interval,), name="log-check", daemon=True).start()  # background
 
-    def _stop_service() -> None:
+    def _stop_service() -> None:  # stop the service (and its children) when the runner is told to stop
         """Pass a stop on to the service if it did not stop by itself, then kill it if it still runs."""
         if stop.wait(GRACE_SECONDS):  # the service ended on its own (the signal reached it too)
             return  # nothing to do

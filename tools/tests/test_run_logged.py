@@ -78,6 +78,7 @@ def test_deleted_logs_folder_comes_back_with_the_next_line(tmp_path):  # collect
     """Delete logs/ while the service runs: its next line recreates the folder, after a marker line."""
     log = tmp_path / "logs" / "svc.log"  # target
     go = tmp_path / "go"  # the service waits for this file before its second line
+    # a service that prints, waits while the test deletes logs/, then prints again
     code = (f"import pathlib, time\nprint('first line', flush=True)\n"
             f"while not pathlib.Path({str(go)!r}).exists(): time.sleep(0.05)\nprint('second line')")  # the 'service'
     proc = _start(log, code, FOLDER_CHECK_SECONDS="0")  # no periodic check: only the next line may recreate it
@@ -115,6 +116,7 @@ def test_big_log_is_rotated(tmp_path):  # collected and run by pytest
 
 # collected and run by pytest
 @pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+# the runner receives the stop signal: the service it started must end too
 def test_stop_signal_to_the_runner_alone_stops_the_service(tmp_path):
     """SIGTERM only to the runner (not its process group): the service is stopped too, the runner exits."""
     log = tmp_path / "logs" / "svc.log"  # target

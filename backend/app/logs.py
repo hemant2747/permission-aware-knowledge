@@ -29,7 +29,7 @@ FORMAT = f"%(asctime)s %(levelname)-5s [{SERVICE}] %(name)s: %(message)s"  # tim
 
 def log_config(level: str = "INFO") -> dict:  # used here by setup_logging
     """dictConfig for our loggers and uvicorn's (uvicorn's access log is off - the middleware logs requests)."""
-    return {
+    return {  # the logging.dictConfig dictionary: one line per record to stderr (run_logged.py writes it to logs/backend.log)
         "version": 1,  # dictConfig schema version
         "disable_existing_loggers": False,  # keep loggers created at import time
         "formatters": {"plain": {"format": FORMAT}},  # one formatter

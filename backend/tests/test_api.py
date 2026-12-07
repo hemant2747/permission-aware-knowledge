@@ -65,11 +65,13 @@ def test_requires_auth():  # no token
 
 # collected and run by pytest
 def test_identity_comes_from_the_token():  # no impersonation through the body
+    # erin's token with carol's scope forged into the body
     forged = FALCON | {"user": {"id": "carol", "tenant": "acme", "groups": ["finance-leadership", "exec"],
                                 "clearance": 3}, "groups": ["exec"], "clearance": 3}  # tries to claim the CFO's scope
     r = client.post("/k1/ask", json=forged, headers=_h("erin"))  # the intern asks
     assert r.status_code == 200 and r.json()["refused"] is True  # still the intern's answer
     sent = json.loads(CALLS[-1]["body"])  # what the agent received
+    # the agent received erin's scope from the token, not the forged one
     assert sent["user"] == {"id": "erin", "tenant": "acme", "groups": ["all-staff"], "clearance": 1, "title": "Intern"}
     assert set(sent) == {"query", "user"}  # nothing else from the body was forwarded
 
@@ -104,7 +106,7 @@ def test_stream_is_passed_through():  # SSE from the agent to the browser
 class _BrokenStream(httpx.AsyncByteStream):  # used here by test_broken_agent_stream_ends_with_an_error_event
     """An agent response body that delivers one event and then loses the connection."""
 
-    async def __aiter__(self):
+    async def __aiter__(self):  # -> two SSE chunks, then the connection drops (RemoteProtocolError)
         yield b"event: step\ndata: {}\n\n"  # first event arrives
         raise httpx.RemoteProtocolError("peer closed connection")  # what httpx raises when the agent dies
 
@@ -115,6 +117,7 @@ class _BrokenStream(httpx.AsyncByteStream):  # used here by test_broken_agent_st
 # collected and run by pytest
 def test_broken_agent_stream_ends_with_an_error_event():  # the browser learns the stream ended badly
     sse = {"content-type": "text/event-stream"}  # streaming response headers
+    # the agent's stream breaks mid-way
     agent_client.use_transport(httpx.MockTransport(lambda req: httpx.Response(200, headers=sse, stream=_BrokenStream())))
     with client.stream("POST", "/k1/ask/stream", json=FALCON, headers=_h("carol")) as r:  # stream
         text = "".join(r.iter_text())  # what the browser receives
@@ -204,6 +207,7 @@ def test_dev_users_and_me():  # sign-in page and current user
     assert {u["id"] for u in users} == USERS  # from data/users.json
     assert all(set(u) == {"id", "name", "title", "roles", "groups", "clearance", "tenant"} for u in users)  # no secrets
     me = client.get("/auth/me", headers=_h("erin")).json()  # the intern
+    # /auth/me describes the intern: clearance 1, all-staff only, not an admin
     assert me["id"] == "erin" and me["clearance"] == 1 and me["groups"] == ["all-staff"] and me["is_admin"] is False
     assert client.get("/auth/me", headers=_h("frank")).json()["is_admin"] is True  # admin
     assert client.get("/auth/me", headers=_h("zed")).json()["tenant"] == "globex"  # other tenant
@@ -219,11 +223,12 @@ def test_entra_claims_map_to_clearance(monkeypatch):  # production identities
     monkeypatch.setenv("ENTRA_AUDIENCE", "api://k1")  # required
     get_settings.cache_clear()  # re-read
     try:  # always restore
+        # Entra claims: object id, username, tenant ...
         p = principal_from_claims({"oid": "o1", "preferred_username": "ana@acme.example", "tid": "t-1",
                                    "groups": ["g1"], "roles": ["Clearance.1", "Clearance.2", "Admin"]})  # claims
         assert p.id == "ana@acme.example" and p.clearance == 2 and p.is_admin  # highest clearance role wins
         assert principal_from_claims({"oid": "o2", "tid": "t-1", "roles": []}).clearance == 0  # default
-    finally:
+    finally:  # always restore the settings
         get_settings.cache_clear()  # monkeypatch restores the env; drop the cached Entra settings
 
 
@@ -258,7 +263,7 @@ def test_deleted_data_dir_is_recreated(monkeypatch, tmp_path):  # rm -rf backend
         users = client.get("/auth/dev-users").json()["users"]  # next sign-in page load
         assert {u["id"] for u in users} == USERS  # recreated with the test users
         assert client.post("/auth/dev-token?user=frank").status_code == 200  # and sign-in works
-    finally:
+    finally:  # always restore the settings
         monkeypatch.delenv("USERS_FILE")  # back to the default
         get_settings.cache_clear()  # re-read env
 
@@ -277,7 +282,7 @@ def test_deleted_data_dir_comes_back_on_any_request(monkeypatch, tmp_path):  # e
         assert not data.exists()  # still missing
         assert client.get("/auth/me", headers=headers).json()["id"] == "erin"  # any other request ...
         assert missing() == [] and (data / "users.json").exists()  # ... copied it back first
-    finally:
+    finally:  # always restore the settings
         monkeypatch.delenv("USERS_FILE")  # back to the default
         get_settings.cache_clear()  # re-read env
 
@@ -302,7 +307,7 @@ def test_background_check_recreates_data(monkeypatch, tmp_path):  # nobody uses 
         while missing() and time.time() < deadline:  # wait for the background thread
             time.sleep(0.05)  # short pause
         assert missing() == [] and (data / "users.json").exists()  # recreated without a request
-    finally:
+    finally:  # always stop the background check and restore the settings
         datawatch.stop()  # end the thread
         monkeypatch.delenv("USERS_FILE")  # back to the default
         get_settings.cache_clear()  # re-read env

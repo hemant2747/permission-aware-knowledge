@@ -120,29 +120,32 @@ def main(argv: list[str]) -> int:  # entry point; always exit code 0
         chosen = have  # the chat model this run uses (None = offline model)
         if have:  # configured model installed
             out.append(f"LLM_MODEL={have}")  # keep it
-        else:
+        else:  # the configured chat model is not installed
             alt = pick(chat_models, PREFERRED_CHAT)  # best installed replacement
             chosen = alt  # may be None
             if alt:  # a replacement exists
                 out += [f"LLM_MODEL={alt}", f"NOTE={llm_model} is not installed - using {alt} for this run "  # use it, and say so
-                                            f"(ollama pull {llm_model} to use the configured model)"]
-            else:
+                                            f"(ollama pull {llm_model} to use the configured model)"]  # the note start-all prints
+            else:  # no installed chat model at all
                 # keep the stack running offline
                 out += ["LLM_PROVIDER=fake", f"NOTE=no Ollama chat model installed - using the built-in offline model "
+                                             # the note start-all prints
                                              f"for this run (ollama pull {llm_model} for real answers)"]
         if small and chosen:  # a separate small model is configured (and Ollama serves the chat model)
             have_small = installed(small, chat_models)  # pulled?
             if have_small:  # yes
                 out.append(f"LLM_MODEL_SMALL={have_small}")  # keep it
             else:  # the chat model does routing / extraction too
+                # the small model is missing: the chat model routes too ...
                 out += [f"LLM_MODEL_SMALL={chosen}", f"NOTE={small} is not installed - {chosen} also does routing and "
+                                                     # ... the note start-all prints
                                                      f"graph extraction for this run (ollama pull {small} for faster routing)"]
 
     if emb_provider == "ollama":  # only when .env asks for Ollama embeddings
         have = installed(emb_model, embed_models) or installed(emb_model, names)  # configured model installed?
         if have:  # configured model installed
             out.append(f"EMBEDDING_MODEL={base(have)}")  # keep it (dimension as in .env)
-        else:
+        else:  # the configured embedding model is installed
             alt = pick(embed_models, PREFERRED_EMBED)  # best installed replacement
             dim = None  # vector size of the replacement
             if alt:  # a replacement exists
@@ -153,12 +156,14 @@ def main(argv: list[str]) -> int:  # entry point; always exit code 0
                     alt = None  # treat as not usable
             if alt and dim:  # usable replacement
                 out += [f"EMBEDDING_MODEL={base(alt)}", f"EMBEDDING_DIM={dim}",  # use it, with its size
+                        # the note start-all prints ...
                         f"NOTE={emb_model} is not installed - using {base(alt)} ({dim} dimensions) for this run; "
-                        f"the index is rebuilt for it"]
-            else:
+                        f"the index is rebuilt for it"]  # ... vectors of another model mean a new index
+            else:  # no Ollama embedding model installed
                 out += ["EMBEDDING_PROVIDER=hash", "EMBEDDING_DIM=384",  # offline embeddings
+                        # the note start-all prints ...
                         f"NOTE=no Ollama embedding model installed - using the offline hash embeddings for this run "
-                        f"(ollama pull {emb_model} for semantic search)"]
+                        f"(ollama pull {emb_model} for semantic search)"]  # ... how to get semantic search back
     print("\n".join(out))  # one assignment or note per line
     return 0  # success
 

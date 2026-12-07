@@ -56,6 +56,7 @@ COUNTERS: Counter = Counter()  # http.<status> counts for /metrics
 
 # used here by create_app
 @asynccontextmanager
+# runs once: before the first request (backend/data) and after the last (stop the background check)
 async def lifespan(app: FastAPI):
     """Start-up and shutdown hooks (including the background check of backend/data/)."""
     s = get_settings()  # settings
@@ -76,13 +77,15 @@ def create_app() -> FastAPI:  # used here by  and at module level
     ensure_data()  # recreate backend/data/ (test users, README) if it was deleted
     # the application object
     app = FastAPI(title="K1 backend - Permission-Aware Knowledge Assistant", version="0.1.0", lifespan=lifespan,
+                  # shown in the OpenAPI page at http://127.0.0.1:8010/docs
                   description="Public API: authentication, permission scope, rate limits, and the gateway to the K1 agent")
     # browsers may call the API directly from these origins (the Next.js frontend normally proxies via /api)
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_credentials=False,
+                       # the browser may send these headers on GET and POST
                        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type", "x-request-id"])
 
-    @app.middleware("http")
-    async def request_context(request: Request, call_next):
+    @app.middleware("http")  # runs for every HTTP request, before and after its route
+    async def request_context(request: Request, call_next):  # -> the route's response, with the x-request-id header added
         """Request id, timing, error safety net and access log for every request."""
         rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]  # the frontend's id, or a new one
         request.state.rid, request.state.user = rid, "-"  # routes read the id; set the user when authenticated
@@ -99,44 +102,45 @@ def create_app() -> FastAPI:  # used here by  and at module level
         if request.url.path != "/health":  # skip the probe the start script polls
             # one access-log line per request, with the authenticated user
             log.info("rid=%s user=%s %s %s %s %.1fms", rid, request.state.user, request.method, request.url.path,
-                     resp.status_code, (time.perf_counter() - t0) * 1000)
+                     resp.status_code, (time.perf_counter() - t0) * 1000)  # duration in milliseconds
         return resp  # response with the x-request-id header
 
     from .routes import router  # the /k1 routes
 
     app.include_router(router)  # mount them
 
-    @app.get("/health", tags=["ops"])
-    def health() -> dict:
+    @app.get("/health", tags=["ops"])  # liveness probe: start-all.* poll it until the backend is up
+    def health() -> dict:  # -> {"status": "ok"} as long as the process answers
         """Liveness probe: the backend process is running."""
         return {"status": "ok", "service": "backend"}  # process is up
 
-    @app.get("/ready", tags=["ops"])
-    async def ready() -> JSONResponse:
+    @app.get("/ready", tags=["ops"])  # readiness probe: the frontend's System page and e2e/smoke.py call it (through /api/ready)
+    async def ready() -> JSONResponse:  # -> 200 when the backend is configured and the agent answers its own /ready, else 503
         """Readiness: the agent service answers /ready with 200 (index built, embeddings match, graph present)."""
         code, agent = await agent_client.probe("/ready")  # the agent's own readiness
         ok = code == 200  # ready only if the agent is
         body = {"ready": ok, "backend": s.describe(), "agent": agent, "agent_status": code}  # both views
         return JSONResponse(body, status_code=200 if ok else 503)  # 503 until the agent is ready
 
-    @app.get("/metrics", tags=["ops"])
+    @app.get("/metrics", tags=["ops"])  # counters for monitoring (admins only)
+    # -> request counts of the backend and the agent's metrics
     async def metrics(request: Request, p: Principal = Depends(get_principal)) -> dict:
         """Backend counters and the agent's latency percentiles (requires a valid token)."""
         agent = await agent_client.call("GET", "/metrics", request.state.rid)  # agent latency + counters
         return {"backend": {"counters": dict(COUNTERS)}, "agent": agent}  # both services
 
-    @app.get("/auth/dev-users", tags=["auth"])
-    def list_dev_users() -> dict:
+    @app.get("/auth/dev-users", tags=["auth"])  # the sign-in page's user list (ENV=local + AUTH_MODE=dev only)
+    def list_dev_users() -> dict:  # -> {"users": [...]} from backend/data/users.json
         """Dev users for the sign-in page (ENV=local and AUTH_MODE=dev only)."""
         return {"users": dev_users()}  # id, title, roles - no secrets
 
-    @app.post("/auth/dev-token", tags=["auth"])
-    def dev_token(user: str) -> dict:
+    @app.post("/auth/dev-token", tags=["auth"])  # dev sign-in: a signed token for a test user (ENV=local + AUTH_MODE=dev only)
+    def dev_token(user: str) -> dict:  # -> {"access_token": ..., "token_type": "bearer"}
         """Dev token for a user in data/users.json (ENV=local and AUTH_MODE=dev only)."""
         return {"access_token": mint_dev_token(user), "token_type": "bearer"}  # token for the Authorization header
 
-    @app.get("/auth/me", tags=["auth"])
-    def me(p: Principal = Depends(get_principal)) -> dict:
+    @app.get("/auth/me", tags=["auth"])  # who the token belongs to (the frontend shows it in the top bar)
+    def me(p: Principal = Depends(get_principal)) -> dict:  # -> id, tenant, groups, clearance, name, title, is_admin
         """The caller as the backend sees it (the frontend shows name, scope and hides the admin page for others)."""
         return {**p.model_dump(), "is_admin": p.is_admin}  # id, tenant, groups, roles, is_admin
 

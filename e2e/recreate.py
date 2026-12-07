@@ -139,12 +139,13 @@ def run(name: str, base: str, timeout: float) -> None:  # used here by main
     for folder in folders:  # delete
         shutil.rmtree(folder, ignore_errors=True)  # Windows: a file in use would stay; nothing should be in use
     still = [rel(f) for f in folders if f.exists()]  # not deleted
-    check(f"{name}: deleted {', '.join(rel(f) for f in folders)}", not still,
+    check(f"{name}: deleted {', '.join(rel(f) for f in folders)}", not still,  # one line: what was deleted ...
           f"still there: {', '.join(still)}" if still else "")  # a detail only when it failed
     t0, deadline = time.time(), time.time() + timeout  # wait for the background checks
     while time.time() < deadline and not all(p.exists() for p in want):  # until every file is back
         time.sleep(0.5)  # poll (no request is sent meanwhile)
     gone = [rel(p) for p in want if not p.exists()]  # still missing
+    # one line: how many files came back and how long it took
     check(f"{name}: {len(want)} file(s) back without any request ({time.time() - t0:.1f} s)", not gone,
           ", ".join(gone[:5]))  # all back?
     ok, why = wait_ready(base, timeout)  # the agent finished re-indexing (a request waits for a running repair)
@@ -157,6 +158,7 @@ def main() -> int:  # entry point; returns the exit code
     ap.add_argument("--yes", action="store_true", help="really delete the folders")  # safety
     ap.add_argument("--url", default="http://127.0.0.1:3010", help="frontend base URL")  # where the frontend listens
     ap.add_argument("--timeout", type=int, default=180, help="seconds to wait per scenario (re-embedding)")  # Ollama
+    # --only vectors,logs runs some scenarios
     ap.add_argument("--only", default=",".join(SCENARIOS), help=f"comma-separated subset of {', '.join(SCENARIOS)}")
     a = ap.parse_args()  # parse options
     names = [n.strip() for n in a.only.split(",") if n.strip()]  # chosen scenarios
@@ -165,12 +167,15 @@ def main() -> int:  # entry point; returns the exit code
         print(f"unknown scenario(s): {', '.join(unknown)} - choose from {', '.join(SCENARIOS)}")  # help
         return 2  # nothing done
     if not a.yes:  # destructive: ask for an explicit flag
+        # what --yes would delete ...
         print("This deletes generated folders (the vector store, the knowledge graph, ai/data/corpus, backend/data,\n"
+              # ... and that the runtime state goes with it
               "the logs and finally ai/data/ itself - audit chain, evaluation report and corpus edits included) while\n"
               "the stack runs, then checks that they come back. Run again with --yes to do it.")  # what would happen
         return 2  # nothing done
     base = a.url.rstrip("/")  # no trailing slash
     print(f"K1 recreate test against {base}")  # header line
+    # where the data, vectors and logs are
     print(f"  data {rel(data_dir())}  vectors {rel(vector_dir()) if json_vectors() else 'MongoDB'}  "
           f"logs {rel(log_dir())}")  # where things are
 
@@ -186,11 +191,14 @@ def main() -> int:  # entry point; returns the exit code
     rid = "recreate" + uuid.uuid4().hex[:6]  # the stack still works
     q = {"query": "What is the maximum enterprise value approved for Project Falcon?"}  # restricted question
     st, ans = call(base, "POST", "/k1/ask", carol, q, rid=rid)  # the CFO, through the frontend
+    # the CFO's answer still cites the Falcon memo
     check("cited answers work after the deletes", st == 200 and "310 million" in ans.get("answer", ""), f"status {st}")
     st, b = call(base, "POST", "/k1/ask", erin, q)  # the intern: the rebuilt index keeps the ACL metadata
+    # the intern is still refused
     check("permissions still apply to the rebuilt index", st == 200 and b.get("refused") is True, f"status {st}")
     time.sleep(1)  # let the last lines reach the files
     found = [p.stem for p in logs()  # services whose recreated log has the id
+             # the request id appears in the recreated log
              if p.exists() and rid in p.read_text(encoding="utf-8", errors="replace")]
     check("new lines are written to the recreated logs", len(found) == 3, f"rid={rid} in {found}")  # logging goes on
 
